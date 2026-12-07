@@ -1,0 +1,50 @@
+{
+  "SaveName": "",
+  "GameMode": "",
+  "Gravity": 0.5,
+  "PlayArea": 0.5,
+  "Date": "",
+  "Table": "",
+  "Sky": "",
+  "Note": "",
+  "Rules": "",
+  "XmlUI": "",
+  "LuaScript": "",
+  "LuaScriptState": "",
+  "ObjectStates": [
+    {
+      "GUID": "dp0001",
+      "Name": "BlockSquare",
+      "Transform": {
+        "posX": 0,
+        "posY": 1,
+        "posZ": 0,
+        "rotX": 0,
+        "rotY": 180,
+        "rotZ": 0,
+        "scaleX": 10.0,
+        "scaleY": 0.6,
+        "scaleZ": 7.2
+      },
+      "Nickname": "Deck Picker",
+      "Description": "",
+      "GMNotes": "",
+      "ColorDiffuse": {
+        "r": 0.2,
+        "g": 0.25,
+        "b": 0.33
+      },
+      "Locked": false,
+      "Grid": true,
+      "Snap": true,
+      "Autoraise": true,
+      "Sticky": true,
+      "Tooltip": true,
+      "LuaScript": "-- TTS Deck Picker: proof of concept\n-- Spawns a hard-coded (or description-supplied) decklist through rikrassen's\n-- MTG Deck Importer server, then privately tells the spawning player how to win.\n-- https://github.com/ZTGallagher/tts-deckpicker\n\nlocal VERSION = '0.1.0'\nlocal IMPORTER_URL = 'https://importer.rikrassen.com/build'\n-- The importer server checks this to decide which response format to send.\nlocal IMPORTER_CLIENT_VERSION = 'v0.11.0'\n\n-- Placeholder deck until decks.min.json exists. Same text format the importer\n-- accepts in its \"paste a decklist\" box: a \"Commander\" section and a \"Deck\" section.\nlocal TEST_DECK = {\n  name = 'Teysa Death Triggers (PoC sample)',\n  how_to_win = 'Make tokens, sacrifice them for value, and let Teysa double every '\n    .. 'Blood Artist drain until the table runs out of life.',\n  list = [[\nCommander\n1 Teysa Karlov\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n1 Orzhov Signet\n1 Blood Artist\n1 Zulaport Cutthroat\n1 Cruel Celebrant\n1 Falkenrath Noble\n1 Bastion of Remembrance\n1 Elas il-Kor, Sadistic Pilgrim\n1 Pitiless Plunderer\n1 Viscera Seer\n1 Carrion Feeder\n1 Yawgmoth, Thran Physician\n1 Ashnod's Altar\n1 Phyrexian Altar\n1 Skullclamp\n1 Bitterblossom\n1 Ophiomancer\n1 Grave Pact\n1 Dictate of Erebos\n1 Bastion Protector\n1 Doomed Traveler\n1 Requiem Angel\n1 Elspeth, Sun's Champion\n1 Lingering Souls\n1 Spectral Procession\n1 Raise the Alarm\n1 Swords to Plowshares\n1 Path to Exile\n1 Anguished Unmaking\n1 Vindicate\n1 Swift Reckoning\n1 Black Sun's Zenith\n1 Village Rites\n1 Deadly Dispute\n1 Demonic Tutor\n1 Vampiric Tutor\n1 Enlightened Tutor\n1 Victimize\n1 Unburial Rites\n1 Ravenous Chupacabra\n1 Sun Titan\n1 Smothering Tithe\n1 Mirkwood Bats\n1 Godless Shrine\n1 Caves of Koilos\n1 Scoured Barrens\n1 Silent Clearing\n1 Isolated Chapel\n1 Shineshadow Snarl\n1 Vault of the Archangel\n1 Command Tower\n1 Exotic Orchard\n1 Path of Ancestry\n1 Bojuka Bog\n1 Reliquary Tower\n1 Fellwar Stone\n1 Mind Stone\n1 Talisman of Hierarchy\n1 Wayfarer's Bauble\n1 Morbid Opportunist\n1 Midnight Reaper\n1 Grim Haruspex\n1 Bloodghast\n1 Reassembling Skeleton\n1 Gravecrawler\n1 Butcher of Malakir\n1 Sifter of Skulls\n1 Pawn of Ulamog\n1 Sling-Gang Lieutenant\n1 Mondrak, Glory Dominus\n1 Anointed Procession\n1 Teysa, Orzhov Scion\n1 Endrek Sahr, Master Breeder\n1 Mardu Strike Leader\n1 Elenda, the Dusk Rose\n1 Sorin, Vengeful Bloodlord\n1 Teferi's Protection\n1 Generous Gift\n1 Kaya's Guile\n10 Plains\n9 Swamp\n]],\n}\n\n-- ---------------------------------------------------------------- UI\n\n-- Buttons are laid out in world units, then divided by the object's scale so\n-- a non-uniform scale (the tablet is wider than it is deep) doesn't stretch them.\nlocal BUTTON_UNITS = 600   -- button width/height units per world unit (tuned in-game)\nlocal TOP = 0.51           -- just above the top face (local y; the block is 1 unit tall)\nlocal MESH = 0.83          -- BlockSquare's mesh is ~0.83 world units per local unit\n\nlocal function addButton(spec)\n  local s = self.getScale()\n  spec.function_owner = self\n  spec.position = { spec.x / (s.x * MESH), TOP, spec.z / (s.z * MESH) }\n  spec.scale = { 1 / s.x, 1, 1 / s.z }\n  spec.width = math.floor((spec.w or 0) * BUTTON_UNITS)\n  spec.height = math.floor((spec.h or 0) * BUTTON_UNITS)\n  spec.font_size = math.floor((spec.font or 0.3) * BUTTON_UNITS)\n  spec.x, spec.z, spec.w, spec.h, spec.font = nil, nil, nil, nil, nil\n  self.createButton(spec)\nend\n\n-- Local +x is the seated player's right, local +z is toward the player.\nfunction onLoad()\n  addButton({\n    click_function = 'noop', label = 'DECK PICKER',\n    x = 0, z = -2.35, w = 0, h = 0, font = 0.5,\n    font_color = { 0.95, 0.85, 0.55 },\n  })\n  addButton({\n    click_function = 'noop', label = TEST_DECK.name,\n    x = 0, z = -1.2, w = 0, h = 0, font = 0.36,\n    font_color = { 1, 1, 1 },\n  })\n  addButton({\n    click_function = 'noop', label = 'proof of concept v' .. VERSION,\n    x = 0, z = -0.55, w = 0, h = 0, font = 0.22,\n    font_color = { 0.6, 0.65, 0.75 },\n  })\n  addButton({\n    click_function = 'onCopyListClicked', label = 'Decklist',\n    tooltip = 'Print the decklist to you only',\n    x = -2.85, z = 1.95, w = 1.6, h = 0.6, font = 0.26,\n    color = { 0.42, 0.44, 0.48 }, hover_color = { 0.52, 0.54, 0.58 },\n    font_color = { 1, 1, 1 },\n  })\n  addButton({\n    click_function = 'onSpawnClicked', label = 'SPAWN DECK',\n    tooltip = 'Spawn the deck in front of your seat',\n    x = 1.0, z = 1.95, w = 4.6, h = 1.0, font = 0.46,\n    color = { 0.16, 0.62, 0.30 }, hover_color = { 0.20, 0.72, 0.36 },\n    font_color = { 1, 1, 1 },\n  })\nend\n\nfunction noop() end\n\n-- Lets you test any list: paste it into this object's Description (right-click > Description).\nlocal function currentDeck()\n  local desc = self.getDescription()\n  if desc ~= nil and desc:match('%d+%s+%S') then\n    return { name = 'Custom list (from description)', how_to_win = nil, list = desc }\n  end\n  return TEST_DECK\nend\n\nfunction onCopyListClicked(_, color)\n  local deck = currentDeck()\n  printToColor(deck.name .. '\\n' .. deck.list, color, { 0.8, 0.8, 0.8 })\nend\n\n-- ---------------------------------------------------------------- Spawning\n\nlocal busy = false\n\nlocal function splitLines(text)\n  local lines = {}\n  for line in text:gmatch('[^\\r\\n]+') do lines[#lines + 1] = line end\n  return lines\nend\n\nfunction onSpawnClicked(_, color)\n  if busy then\n    broadcastToColor('Deck Picker: already spawning a deck, hang on.', color, Color.Yellow)\n    return\n  end\n  local player = Player[color]\n  local hand = player and player.getHandTransform(1)\n  if hand == nil then\n    broadcastToColor('Deck Picker: take a seat first so the deck has somewhere to go.', color, Color.Red)\n    return\n  end\n\n  local deck = currentDeck()\n  local body = {\n    url = '',\n    data = deck.list,\n    hand = hand,\n    useStates = true,             -- double-faced cards become flippable states\n    preferOriginalPrinting = false,\n  }\n\n  busy = true\n  broadcastToColor('Deck Picker: building ' .. deck.name .. '...', color, Color.Yellow)\n\n  WebRequest.custom(IMPORTER_URL, 'POST', true, JSON.encode(body), {\n    Accept = 'application/x-ndjson',\n    ['Content-Type'] = 'application/json',\n    ['X-Client-Version'] = IMPORTER_CLIENT_VERSION,\n    ['Accept-Language'] = 'en',\n    ['X-Client'] = 'tts-deckpicker/' .. VERSION,\n  }, function(req)\n    if not req.is_done and req.error == nil then return end\n    busy = false\n    onImporterResponse(req, deck, color, hand)\n  end)\nend\n\n-- Test hook: lets tools/tts.py trigger a spawn without a mouse click.\n-- obj.call('testSpawn', { color = 'White' })\nfunction testSpawn(params)\n  onSpawnClicked(nil, params.color)\nend\n\n-- Where spawned piles go, relative to the player's hand zone. The importer's own\n-- placement (about 7 units in front of the hand) lands on the table rail on many tables.\nlocal PILE_FORWARD = 12   -- world units from the hand toward the table center\nlocal PILE_SPACING = 3.2  -- gap between deck / commander / tokens\n\nfunction onImporterResponse(req, deck, color, hand)\n  if req.error ~= nil then\n    local msg = 'the importer server had a problem, try again later'\n    if req.text and req.text:find('\"error\"') then\n      local ok, data = pcall(JSON.decode, req.text)\n      if ok and data and data.error then msg = data.error end\n    end\n    broadcastToColor('Deck Picker: ' .. msg, color, Color.Red)\n    print('[DeckPicker] importer error for ' .. color .. ': ' .. tostring(req.error))\n    return\n  end\n\n  local issues, objects = {}, {}\n  for _, line in ipairs(splitLines(req.text or '')) do\n    if line:match('^{\"error\":') then\n      local ok, data = pcall(JSON.decode, line)\n      issues[#issues + 1] = ok and data.error or line\n    else\n      objects[#objects + 1] = line\n    end\n  end\n  -- Lay the piles out in a row (deck, commander, tokens, in the server's order).\n  local spawned = #objects\n  for i, line in ipairs(objects) do\n    local offset = (i - (spawned + 1) / 2) * PILE_SPACING\n    local pos = hand.position + hand.forward * PILE_FORWARD + hand.right * offset\n    spawnObjectJSON({ json = line, position = { pos.x, pos.y - 1, pos.z } })\n  end\n\n  print(string.format('[DeckPicker] spawned %d objects, %d issues%s', spawned, #issues,\n    #issues > 0 and (': ' .. table.concat(issues, ', ')) or ''))\n  if #issues > 0 then\n    broadcastToColor('Deck Picker: some cards had problems: ' .. table.concat(issues, ', '), color, Color.Red)\n  end\n  if spawned == 0 then\n    broadcastToColor('Deck Picker: nothing came back from the importer.', color, Color.Red)\n    return\n  end\n\n  -- Private to the player who spawned it.\n  broadcastToColor('Deck Picker: ' .. deck.name .. ' is ready.', color, Color.Green)\n  if deck.how_to_win then\n    broadcastToColor('How to win: ' .. deck.how_to_win, color, { 0.55, 0.85, 1 })\n    printToColor('How to win: ' .. deck.how_to_win, color, { 0.55, 0.85, 1 })\n  end\nend\n",
+      "LuaScriptState": "",
+      "XmlUI": ""
+    }
+  ],
+  "TabStates": {},
+  "VersionNumber": ""
+}
