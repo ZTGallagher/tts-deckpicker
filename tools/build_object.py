@@ -173,7 +173,10 @@ class ListPacker:
         return "\n".join(lines)
 
     def lua_header(self) -> dict:
-        return {"alphabet": ALPHABET, "k1": self.k1, "k2": self.k2, "words": "\n".join(self.words)}
+        # words as a list, not one newline-joined string: TTS's Lua needs ~5 s to
+        # split 20k lines at runtime (about 0.23 ms per piece, whatever the method),
+        # while its compiler builds a table literal while the object loads.
+        return {"alphabet": ALPHABET, "k1": self.k1, "k2": self.k2, "words": list(self.words)}
 
 
 _HTW = None
@@ -456,7 +459,7 @@ def main() -> int:
     thin = min(cells.values()) if cells else 0
     print(f"wrote {OUT.relative_to(ROOT)} ({size:.0f} KB, script {script_kb:.0f} KB): "
           f"{len(data['decks'])} decks in {len(cells)} identity x bracket cells (min {thin} per cell), "
-          f"{len(data['precons'])} precons, {len(data['packed']['words'].splitlines())} distinct list lines")
+          f"{len(data['precons'])} precons, {len(data['packed']['words'])} distinct list lines")
     if missing:
         print(f"warning: cells with data but nothing embedded: {missing}", file=sys.stderr)
 

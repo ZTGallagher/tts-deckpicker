@@ -366,15 +366,20 @@ end
 -- qty 1 when omitted, qty 0 = the entry is a literal line ('Commander', '').
 local PACK = nil        -- { val = byte -> digit, A, k1, k2, wordsText, words = nil until first use }
 
+-- p.words is the dictionary: a list (what the build embeds) or, from older
+-- builds, one newline-joined string.
 local function setPacked(p)
-  if type(p) ~= 'table' or type(p.alphabet) ~= 'string' or type(p.words) ~= 'string' then return end
+  if type(p) ~= 'table' or type(p.alphabet) ~= 'string' then return end
+  if type(p.words) ~= 'table' and type(p.words) ~= 'string' then return end
   local val = {}
   for i = 1, #p.alphabet do val[p.alphabet:byte(i)] = i - 1 end
-  PACK = { val = val, A = #p.alphabet, k1 = p.k1, k2 = p.k2, wordsText = p.words }
+  PACK = { val = val, A = #p.alphabet, k1 = p.k1, k2 = p.k2 }
+  if type(p.words) == 'table' then PACK.words = p.words else PACK.wordsText = p.words end
 end
 
--- The dictionary is split once, the first time any list is needed (~12k lines,
--- one gmatch pass), so loading the tablet never pays for it.
+-- A string dictionary is split the first time any list is needed. In TTS that
+-- takes ~5 s for 20k lines (the spinning wheel on a first spawn), which is why
+-- the build embeds a ready-made list instead.
 local function packWords()
   if not PACK.words then
     local words = {}

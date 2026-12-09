@@ -159,7 +159,7 @@ class Embedded(unittest.TestCase):
 
     def packer(self):
         p = bo.ListPacker([])
-        p.words = self.data["packed"]["words"].split("\n")
+        p.words = list(self.data["packed"]["words"])
         p.k1, p.k2 = self.data["packed"]["k1"], self.data["packed"]["k2"]
         return p
 

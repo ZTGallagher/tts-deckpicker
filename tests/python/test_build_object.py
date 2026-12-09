@@ -158,7 +158,7 @@ class ListPacking(unittest.TestCase):
     def test_header_words_match_dictionary(self):
         p = bo.ListPacker(self.LISTS)
         h = p.lua_header()
-        self.assertEqual(h["words"].split("\n"), p.words)
+        self.assertEqual(h["words"], p.words)
         self.assertEqual(h["alphabet"], bo.ALPHABET)
         self.assertEqual(len(bo.ALPHABET), 91)
 
@@ -204,7 +204,7 @@ class FixtureFiles(unittest.TestCase):
         self.assertEqual([p["id"] for p in data["precons"]], ["precon/x/one"])
         # Lists are packed into "l" codes that decode back to the original lines.
         packer = bo.ListPacker([])
-        packer.words = data["packed"]["words"].split("\n")
+        packer.words = list(data["packed"]["words"])
         packer.k1, packer.k2 = data["packed"]["k1"], data["packed"]["k2"]
         for d in data["decks"] + data["precons"]:
             self.assertNotIn("list", d)
