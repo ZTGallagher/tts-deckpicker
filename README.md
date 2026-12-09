@@ -82,7 +82,7 @@ Everyday commands live in `Taskfile.yml` ([Task](https://taskfile.dev), `brew in
 | `task build` / `task install` | build the tablet / build and copy it into TTS's Saved Objects |
 | `task test` | every offline test: tablet (LuaJIT), Python + data, service |
 | `task test:tts` | in-game checks with TTS running: spawn, all 160 cells, accent search |
-| `task health` / `task health:all` | live checks; `:all` adds Cloudflare's view (needs `task cf:login`) |
+| `task health` / `task health:all` | live checks, each problem with its likely cause and next step; `:all` adds Cloudflare's view |
 | `task dev` | the feedback service locally on :8787 |
 | `task cf:deploy` | test, migrate and deploy the service, then health-check it |
 | `task cf:logs` / `cf:stats` / `cf:sql -- "..."` | live logs, daily counts, ad-hoc SQL |
