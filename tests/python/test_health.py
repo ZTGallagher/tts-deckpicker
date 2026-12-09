@@ -164,6 +164,7 @@ class GitHubFailures(Scenario):
         super().setUp()
         self.replies["dist/avg/index.json"] = resp(200, {"A": ["a-slug", []]})
         self.replies["dist/avg/a-slug.json"] = resp(200, {"lists": {}})
+        self.replies["dist/version.json"] = resp(200, {"version": "dVERSION"})
 
     def test_all_good(self):
         self.replies["dist/DeckPicker.json"] = tablet()
@@ -195,6 +196,18 @@ class GitHubFailures(Scenario):
         self.replies["dist/DeckPicker.json"] = tablet(GOOD_SCRIPT.replace(URL, "https://old.test"))
         health.check_github(URL)
         self.assertHint("github data", health.WARN, "gh_base")
+
+    def test_version_file_disagrees_with_tablet(self):
+        self.replies["dist/DeckPicker.json"] = tablet()
+        self.replies["dist/version.json"] = resp(200, {"version": "dOTHER"})
+        health.check_github(URL)
+        self.assertHint("online data", health.WARN, "gh_push")
+
+    def test_version_file_missing(self):
+        self.replies["dist/DeckPicker.json"] = tablet()
+        self.replies["dist/version.json"] = resp(404)
+        health.check_github(URL)
+        self.assertHint("online data", health.WARN, "gh_push")
 
     def test_average_index_missing(self):
         self.replies["dist/DeckPicker.json"] = tablet()

@@ -12,7 +12,7 @@ Status: **pre-discovery**. This doc captures decisions so far; open questions ar
 | Tab | Purpose |
 |---|---|
 | **Picker** | Filter, then roll at random or browse the matches. The main screen. |
-| **Precons** | Browse official precons by set or commander and pick one directly. Precons are **not** in the random pool by default (a toggle can add them). |
+| **Precons** | Browse official precons by set or commander and pick one directly. Precons are never in the random pool. |
 | **Recent** | Decks this player has spawned, newest first. Tap one to re-pick it. |
 
 ### Picker filters
@@ -21,6 +21,7 @@ Status: **pre-discovery**. This doc captures decisions so far; open questions ar
 - **Strategy:** multi-select tags (aristocrats, tokens, voltron, spellslinger, landfall, reanimator, stax, combo, group hug, …). The final list comes out of discovery.
 - **Vibe:** multi-select (chill, jank, spicy, political, big dumb creatures, flavorful/tribal, durdle, fast). The final list comes out of discovery.
 - **☐ Exclude recently played** (checkbox).
+- **Find commander** (button beside the result navigation): type part of a name (typos, accents and word order are forgiven) and pick from the commanders that have pool decks. The chosen commander replaces the Colors row (click it to change, **X** to go back to colors); bracket, strategy and vibe filters still apply, and if none of that commander's decks fit, they are relaxed, never the commander. Saved with the tablet.
 
 ### Result card
 Commander, deck name, colors, bracket and tags. The how-to-win line is not on the card (everyone can see the card); it goes privately to the spawner.
@@ -81,7 +82,7 @@ Strategy and vibe are **tags that filter inside a cell**, not cells of their own
 1. Reads `decks.json`, re-fetches each source list, and snapshots it (so a deck that changes or is deleted upstream doesn't break anything).
 2. Resolves every card through Scryfall bulk data (with a proper `User-Agent`), validates color identity and legality, and flags anything broken.
 3. Records each card's Scryfall UUID (for the fallback spawner) and checks that images exist on the CDN (§3).
-4. Publishes `dist/decks.min.json`, which the tablet fetches at runtime. The deck list can then update without re-saving the TTS object.
+4. Publishes `dist/version.json` plus `decks.min.json`, `precons.min.json` and `avg.min.json` (every build writes them). On load the tablet fetches only `version.json`; when it differs from the built-in data version, it downloads the three files and, if all arrive complete, they replace the built-in data. So an old saved tablet picks up new decks without being re-saved, and an up-to-date one downloads nothing.
 
 ---
 

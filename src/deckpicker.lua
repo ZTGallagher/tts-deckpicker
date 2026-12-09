@@ -5,6 +5,17 @@
 -- https://github.com/ZTGallagher/tts-deckpicker
 
 local VERSION = '0.2.0'
+
+-- Every log line also goes to a short in-memory history (dpLog), so a test
+-- driver can read what happened between its calls.
+local logHistory = {}
+local ttsLog = log
+local function log(msg)
+  logHistory[#logHistory + 1] = tostring(msg)
+  if #logHistory > 40 then table.remove(logHistory, 1) end
+  if ttsLog then ttsLog(msg) end
+end
+function dpLog() return logHistory end
 local IMPORTER_URL = 'https://importer.rikrassen.com/build'
 -- Wizards' Commander Brackets chart (1532x1016), drawn on the tablet's underside.
 -- Same Steam Cloud upload other tables use; swap for our own upload before release.
@@ -12,14 +23,20 @@ local BRACKET_CHART_URL = 'https://steamusercontent-a.akamaihd.net/ugc/147724905
 -- The importer server checks this to decide which response format to send.
 local IMPORTER_CLIENT_VERSION = 'v0.11.0'
 
--- Live deck data. The tablet tries these on load; whatever arrives is merged
--- over the embedded set (same id = replaced, new ids = added). If they fail,
--- the embedded set (every deck in data/decks.json at build time) is used. Format: a JSON array with exactly ONE deck object per line
--- (`python3 tools/build_object.py --write-min` writes it). TTS's JSON.decode
--- takes minutes on a multi-megabyte string, so the tablet splits on newlines
--- and decodes a few decks per frame instead.
-local DATA_URL = 'https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/dist/decks.min.json'
-local PRECONS_URL = 'https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/dist/precons.min.json'
+-- Live deck data, so an old saved tablet picks up new decks without being
+-- re-saved. On load the tablet fetches only VERSION_URL (tiny); if its version
+-- matches the built-in data, nothing else is downloaded. Otherwise it fetches
+-- the three files below and, once all three arrive complete, they replace the
+-- built-in set. Any failure leaves the built-in data in use. Every build writes
+-- them (tools/build_object.py, write_online). Format: a JSON array with ONE
+-- entry per line: TTS's JSON.decode takes minutes on a multi-megabyte string,
+-- so the tablet splits on newlines and decodes a few entries per frame.
+local VERSION_URL, DATA_URL, PRECONS_URL, AVG_URL
+local function setOnlineBase(base)
+  VERSION_URL, DATA_URL = base .. 'version.json', base .. 'decks.min.json'
+  PRECONS_URL, AVG_URL = base .. 'precons.min.json', base .. 'avg.min.json'
+end
+setOnlineBase('https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/dist/')
 -- EDHREC average decks (runner/averages.py): one small JSON file per commander,
 -- fetched only when someone picks one under Average. The embedded index
 -- (data.avg) says which commanders have which lists, so nothing is fetched to
@@ -213,6 +230,7 @@ end
 local pool = {}      -- random-pool decks (never precons)
 local precons = {}   -- precon decks, Precons tab only
 local byId = {}
+local cmdIndex = nil   -- commander search index; rebuilt after every ingest (see buildCmdIndex)
 local dataSource = 'none'
 
 -- Placeholder deck used only if no data was embedded at build time.
@@ -494,9 +512,12 @@ local dataVersion = 'dev'   -- build date + decks.json hash, sent with feedback
 local avgCache = {}    -- slug -> decoded file
 local avgBusy = false
 
-local function ingest(data, source)
+-- replace: the incoming set is complete (the online files), so it replaces
+-- the pool and precons instead of being merged over them.
+local function ingest(data, source, replace)
   if type(data) ~= 'table' then return false end
   if type(data.avg) == 'table' then avgIndex = data.avg end
+  cmdIndex = nil
   if type(data.version) == 'string' then dataVersion = data.version end
   if data.packed then setPacked(data.packed) end
   local decks = data.decks or (data[1] and data) or nil
@@ -514,10 +535,11 @@ local function ingest(data, source)
   end
   if data.taxonomy then setTaxonomy(data.taxonomy) end
   if #newPool > 0 then
-    pool = mergeInto(pool, newPool)
-    dataSource = (dataSource == 'none' or dataSource == source) and source or (dataSource .. '+' .. source)
+    pool = replace and newPool or mergeInto(pool, newPool)
+    dataSource = (replace or dataSource == 'none' or dataSource == source) and source
+      or (dataSource .. '+' .. source)
   end
-  if #newPrecons > 0 then precons = mergeInto(precons, newPrecons) end
+  if #newPrecons > 0 then precons = replace and newPrecons or mergeInto(precons, newPrecons) end
   table.sort(precons, function(a, b)
     if a.released ~= b.released then return a.released > b.released end
     return (a.name or '') < (b.name or '')
@@ -540,6 +562,12 @@ end
 -- A small decoder for single deck lines. Faster than JSON.decode, and since
 -- MoonSharp string calls cost time proportional to the string's length, it is
 -- only ever run on one short line at a time.
+
+-- TTS's MoonSharp strings are UTF-16 code units and string.char(0xE9) is "é";
+-- standard Lua strings are bytes, so "é" must be built from its UTF-8 bytes.
+-- WIDE_CHARS says which kind of Lua this is (string.char only takes values
+-- above 255 in MoonSharp).
+local WIDE_CHARS = pcall(string.char, 256)
 
 local function utf8char(c)
   if c < 0x80 then return string.char(c)
@@ -573,7 +601,11 @@ local function jsonDecode(s)
       parts[#parts + 1] = sub(s, i, j - 1)
       if byte(s, j) == 34 then pos = j + 1; return table.concat(parts) end
       local c = sub(s, j + 1, j + 1)
-      if c == 'u' then
+      if c == 'u' and WIDE_CHARS then
+        -- One UTF-16 unit per escape; a surrogate pair is simply two escapes.
+        parts[#parts + 1] = string.char(tonumber(sub(s, j + 2, j + 5), 16) or 63)
+        i = j + 6
+      elseif c == 'u' then
         local code = tonumber(sub(s, j + 2, j + 5), 16) or 63
         i = j + 6
         if code >= 0xD800 and code <= 0xDBFF and sub(s, i, i + 1) == '\\u' then
@@ -665,6 +697,7 @@ local filters = {
   strategies = {},         -- key -> true
   vibes = {},              -- key -> true
   exclude = false,
+  commander = nil,         -- a commander key (see cmdKey): only that commander's decks
 }
 
 local matches, matchIdx = {}, 0
@@ -722,7 +755,7 @@ function onSave()
     filters = {
       colors = keys(f.colors), colorless = f.colorless, mode = f.mode,
       brackets = keys(f.brackets), strategies = keys(f.strategies), vibes = keys(f.vibes),
-      exclude = f.exclude,
+      exclude = f.exclude, commander = f.commander,
     },
   })
 end
@@ -745,10 +778,21 @@ local function restore(state)
     filters.colorless = f.colorless == true
     filters.exclude = f.exclude == true
     if f.mode == 'includes' or f.mode == 'within' then filters.mode = f.mode end
+    if type(f.commander) == 'string' and f.commander ~= '' then filters.commander = f.commander end
   end
 end
 
 -- ---------------------------------------------------------------- Filtering
+
+-- "Name A + Name B", partners sorted: one key per commander (or pair).
+local function cmdKey(d)
+  if d.ck then return d.ck end
+  local names = {}
+  for i, n in ipairs(d.commanders or {}) do names[i] = n end
+  table.sort(names)
+  d.ck = table.concat(names, ' + ')
+  return d.ck
+end
 
 local function anySet(t)
   for _, v in pairs(t) do if v then return true end end
@@ -785,7 +829,10 @@ end
 
 local function deckMatches(d, skip)
   if skip and skip[d.id] then return false end
-  if not colorMatch(d.colors) then return false end
+  if filters.commander then
+    -- A chosen commander replaces the color filter (it fixes the colors).
+    if cmdKey(d) ~= filters.commander then return false end
+  elseif not colorMatch(d.colors) then return false end
   if anySet(filters.brackets) and not filters.brackets[d.bracket or 0] then return false end
   if anySet(filters.strategies) and not hasAny(d.strategies, filters.strategies) then return false end
   if anySet(filters.vibes) and not hasAny(d.vibes, filters.vibes) then return false end
@@ -798,7 +845,9 @@ end
 local function deckDistance(d)
   local dist = 0
   local want = wantedColors()
-  if want ~= '' or filters.colorless then
+  if filters.commander then
+    -- Never another commander's deck; only bracket and tags may relax.
+  elseif want ~= '' or filters.colorless then
     local w, m = colorMask(want), d.mask or colorMask(d.colors)
     local off
     if filters.mode == 'includes' then off = missing(w, m)
@@ -835,7 +884,10 @@ local function wantedText()
   local want = wantedColors()
   local anyColor = want == '' and not filters.colorless
   local text
-  if filters.mode ~= 'exact' and want ~= '' then
+  if filters.commander then
+    local b = cellText('', filters.brackets, true)
+    text = trunc(filters.commander:match('^[^,+]+'), 24) .. (b ~= 'matching' and (' ' .. b) or '')
+  elseif filters.mode ~= 'exact' and want ~= '' then
     text = cellText('', filters.brackets, true)
     text = (filters.mode == 'includes' and ('with ' .. want) or ('within ' .. want))
       .. (text ~= 'matching' and (' ' .. text) or '')
@@ -862,7 +914,9 @@ local function shownText(list, colorsOff, bracketsOff, tagsOff)
   local text
   local want = wantedColors()
   local colorText
-  if colorsOff then
+  if filters.commander then
+    colorText = trunc(filters.commander:match('^[^,+]+'), 24)
+  elseif colorsOff then
     if #identList == 1 then
       colorText = identList[1] == '' and 'Colorless' or (IDENTITY_NAMES[identList[1]] or identList[1])
     else
@@ -906,7 +960,7 @@ local function nearestMatches(skip)
   local function scan(useSkip)
     best, list = nil, {}
     for _, d in ipairs(pool) do
-      if not (useSkip and useSkip[d.id]) then
+      if not (useSkip and useSkip[d.id]) and not (filters.commander and cmdKey(d) ~= filters.commander) then
         local dist = deckDistance(d)
         if best == nil or dist < best then best, list = dist, { d }
         elseif dist == best then list[#list + 1] = d end
@@ -1023,22 +1077,29 @@ end
 
 local function renderFilters()
   local z = ROW_Z.colors
-  label('Colors', -4.7, z, 0.19, C.dim)
   local x0 = -3.75
-  for i, c in ipairs({ 'W', 'U', 'B', 'R', 'G', 'C' }) do
-    local on = (c == 'C') and filters.colorless or filters.colors[c]
-    local m = MANA[c]
-    local pal = on and { m.bg, m.bg, m.fg } or { C.off, C.offHover, m.dim }
-    button('onColor_' .. c, c, x0 + (i - 1) * 0.62, z, 0.55, 0.5, 0.26,
-      { palette = pal, tooltip = c == 'C' and 'Colorless' or IDENTITY_NAMES[c] })
+  if filters.commander then
+    label('Commander', -4.55, z, 0.17, C.dim)
+    button('onOpenCommander', trunc(filters.commander, 46), -1.25, z, 4.9, 0.5, 0.18,
+      { on = true, tooltip = 'Only ' .. filters.commander .. ' decks.\nClick to pick another commander.' })
+    button('onClearCommander', 'X', 1.55, z, 0.5, 0.5, 0.2, { tooltip = 'Back to choosing by colors' })
+  else
+    label('Colors', -4.7, z, 0.19, C.dim)
+    for i, c in ipairs({ 'W', 'U', 'B', 'R', 'G', 'C' }) do
+      local on = (c == 'C') and filters.colorless or filters.colors[c]
+      local m = MANA[c]
+      local pal = on and { m.bg, m.bg, m.fg } or { C.off, C.offHover, m.dim }
+      button('onColor_' .. c, c, x0 + (i - 1) * 0.62, z, 0.55, 0.5, 0.26,
+        { palette = pal, tooltip = c == 'C' and 'Colorless' or IDENTITY_NAMES[c] })
+    end
+    local modeText = { exact = 'Exactly these', includes = 'Includes these', within = 'Within these' }
+    local modeTip = {
+      exact = 'Decks whose identity is exactly the selected colors.\nClick to change.',
+      includes = 'Decks that contain every selected color (and maybe more).\nClick to change.',
+      within = 'Decks that use only the selected colors (colorless fits too).\nClick to change.',
+    }
+    button('onColorMode', modeText[filters.mode], 0.35, z, 1.9, 0.5, 0.19, { tooltip = modeTip[filters.mode] })
   end
-  local modeText = { exact = 'Exactly these', includes = 'Includes these', within = 'Within these' }
-  local modeTip = {
-    exact = 'Decks whose identity is exactly the selected colors.\nClick to change.',
-    includes = 'Decks that contain every selected color (and maybe more).\nClick to change.',
-    within = 'Decks that use only the selected colors (colorless fits too).\nClick to change.',
-  }
-  button('onColorMode', modeText[filters.mode], 0.35, z, 1.9, 0.5, 0.19, { tooltip = modeTip[filters.mode] })
   button('onExclude', (filters.exclude and '[x]' or '[  ]') .. ' Exclude recent', 2.75, z, 2.5, 0.5, 0.19,
     { on = filters.exclude, tooltip = 'Skip the last ' .. EXCLUDE_RECENT_N .. ' decks you spawned' })
   button('onResetFilters', 'Reset', 4.6, z, 0.9, 0.5, 0.19, { tooltip = 'Clear every filter' })
@@ -1116,6 +1177,7 @@ local function renderCard(z0)
 end
 
 local renderAverageChooser   -- defined with the Average handlers below
+local renderCommanderSearch  -- defined after the commander search (Feedback tab section)
 
 local function renderPicker()
   renderFilters()
@@ -1124,6 +1186,7 @@ local function renderPicker()
     renderAverageChooser(z0)
     return
   end
+  if ui.chooser == 'commander' then return renderCommanderSearch(z0) end
   if ui.chooser then
     local field = ui.chooser
     local tags, counts = chooserTags(field)
@@ -1156,6 +1219,8 @@ local function renderPicker()
 
   renderCard(z0)
   local navZ = 2.3
+  button('onOpenCommander', 'Find commander', -3.75, navZ, 2.1, 0.5, 0.19,
+    { tooltip = 'Search for a commander by name' })
   button('onPrev', '<', -1.85, navZ, 0.8, 0.5, 0.26, { tooltip = 'Previous match' })
   button('onReroll', 'Reroll', 0, navZ, 2.4, 0.5, 0.24, { tooltip = 'Random deck from the matches' })
   button('onNext', '>', 1.85, navZ, 0.8, 0.5, 0.26, { tooltip = 'Next match' })
@@ -1369,7 +1434,6 @@ end
 
 -- Commander search over the pool and precons (fuzzy: prefix, word start,
 -- substring, then letters in order).
-local cmdIndex = nil
 local FOLD = { ['á'] = 'a', ['à'] = 'a', ['â'] = 'a', ['ä'] = 'a', ['ã'] = 'a', ['é'] = 'e', ['è'] = 'e',
   ['ê'] = 'e', ['ë'] = 'e', ['í'] = 'i', ['ì'] = 'i', ['î'] = 'i', ['ï'] = 'i', ['ó'] = 'o', ['ò'] = 'o',
   ['ô'] = 'o', ['ö'] = 'o', ['õ'] = 'o', ['ú'] = 'u', ['ù'] = 'u', ['û'] = 'u', ['ü'] = 'u', ['ñ'] = 'n',
@@ -1397,16 +1461,18 @@ local function buildCmdIndex()
     local key = table.concat(names, ' + ')
     local e = byKey[key]
     if not e then
-      e = { key = key, names = names, colors = d.colors or '', decks = {}, norm = normName(key) }
+      e = { key = key, names = names, colors = d.colors or '', decks = {}, pool = 0, norm = normName(key) }
       byKey[key] = e
       cmdIndex[#cmdIndex + 1] = e
     end
     e.decks[#e.decks + 1] = d
+    if not d.precon then e.pool = e.pool + 1 end
   end
   for _, d in ipairs(pool) do add(d) end
   for _, d in ipairs(precons) do add(d) end
 end
-local function searchCommanders(query, limit)
+-- poolOnly: only commanders with random-pool decks (the Picker's search).
+local function searchCommanders(query, limit, poolOnly)
   local q = normName(query)
   if #q < 2 then return {} end
   if not cmdIndex then buildCmdIndex() end
@@ -1414,7 +1480,9 @@ local function searchCommanders(query, limit)
   local scored = {}
   for _, e in ipairs(cmdIndex) do
     local s = 0
-    if e.norm:sub(1, #q) == q then s = 100
+    if poolOnly and e.pool == 0 then
+      s = -1   -- precon-only commanders aren't in the Picker
+    elseif e.norm:sub(1, #q) == q then s = 100
     elseif e.norm:find(' ' .. q, 1, true) then s = 80
     elseif e.norm:find(q, 1, true) then s = 60
     else
@@ -1738,6 +1806,68 @@ function dpFbSearch(params)
   return names
 end
 
+-- ---------------------------------------------------------------- Picker commander search
+
+renderCommanderSearch = function(z0)
+  label('Find a commander', -1.3, z0, 0.21, C.dim)
+  button('onCommanderCancel', 'Cancel', 4.2, z0, 1.3, 0.42, 0.2)
+  local query = ui.cmdQuery or ''
+  local matches = searchCommanders(query, 6, true)
+  if #normName(query) < 2 then
+    label('Type at least two letters of the name.', 0, z0 + 1.3, 0.19, C.faint)
+  elseif #matches == 0 then
+    label('No commander with decks in the Picker matches that.', 0, z0 + 1.3, 0.19, C.faint)
+  end
+  for i, e in ipairs(matches) do
+    local fn = bind('onCmdPick_' .. i, function(_, color)
+      lastClicker = color
+      filters.commander = e.key
+      filters.colors, filters.colorless = {}, false
+      ui.chooser, ui.cmdQuery = nil, nil
+      recompute(color)
+      render()
+    end)
+    button(fn, trunc(e.key, 52) .. '   ·   ' .. (IDENTITY_NAMES[e.colors] or e.colors) .. '   ·   '
+      .. e.pool .. (e.pool == 1 and ' deck' or ' decks'), 0, z0 + 1.15 + (i - 1) * 0.5, 10.2, 0.44, 0.18,
+      { palette = { C.row, C.rowHover, C.text } })
+  end
+  return { { key = 'picker-search', fn = 'onCmdSearchInput', label = 'Type a commander name...', value = query,
+    x = 0, z = z0 + 0.55, w = 10.2, h = 0.5, font = 0.22 } }
+end
+
+function onOpenCommander(_, color)
+  lastClicker = color
+  if ui.chooser == 'commander' then ui.chooser = nil
+  else ui.chooser, ui.cmdQuery = 'commander', '' end
+  render()
+end
+
+function onCommanderCancel(_, color)
+  lastClicker = color
+  ui.chooser, ui.cmdQuery = nil, nil
+  render()
+end
+
+function onCmdSearchInput(_, color, value)
+  lastClicker = color
+  ui.cmdQuery = value or ''
+  render()
+end
+
+function onClearCommander(_, color)
+  lastClicker = color
+  filters.commander = nil
+  recompute(color)
+  render()
+end
+
+-- Testing: point the online-data check at another server and run it now.
+function dpCheckOnline(params)
+  setOnlineBase(params.base)
+  checkOnlineData()
+  return params.base
+end
+
 function dpSetFeedbackBase(params)
   feedbackBase = params.url or ''
   serverRecent = {}
@@ -1756,7 +1886,7 @@ render = function()
   self.clearButtons()
   renderTabs()
   local inputs = {}
-  if ui.tab == 'picker' then renderPicker()
+  if ui.tab == 'picker' then inputs = renderPicker() or {}
   elseif ui.tab == 'precons' then renderPrecons()
   elseif ui.tab == 'feedback' then inputs = renderFeedback()
   else renderRecent() end
@@ -1811,6 +1941,7 @@ onResetFilters = filterClick(function()
   filters.colors, filters.colorless, filters.mode = {}, false, 'exact'
   filters.brackets, filters.strategies, filters.vibes = {}, {}, {}
   filters.exclude = false
+  filters.commander = nil
 end)
 for b = 1, 5 do
   _G['onBracket_' .. b] = filterClick(function() filters.brackets[b] = not filters.brackets[b] or nil end)
@@ -2203,6 +2334,13 @@ end
 local LINES_PER_FRAME = 5
 local jobs, jobRunning = {}, false
 
+-- Testing: the background parse queue (downloads waiting to be read).
+function dpJobs()
+  local urls = {}
+  for i, j in ipairs(jobs) do urls[i] = j.url end
+  return { running = jobRunning, queued = urls }
+end
+
 local function runNextJob()
   if jobRunning or #jobs == 0 then return end
   jobRunning = true
@@ -2215,16 +2353,21 @@ local function parseJob(job)
   for line in job.text:gmatch('[^\r\n]+') do lines[#lines + 1] = line end
   job.text = nil
   local t1 = os.clock()
+  local samples = {}
   for i, line in ipairs(lines) do
     local l = line:match('^%s*(%b{})%s*,?%s*$')
-    if l then
-      local d = jsonDecode(l)
-      if type(d) == 'table' and (d.id or d.name) then items[#items + 1] = d else bad = bad + 1 end
+    local d = l and jsonDecode(l)
+    if type(d) == 'table' and (d.id or d.name) then
+      items[#items + 1] = d
+    elseif not line:match('^%s*[%[%]]%s*$') then   -- the array's own brackets aren't entries
+      bad = bad + 1
+      if #samples < 3 then samples[#samples + 1] = (l and 'undecodable: ' or 'unmatched: ') .. line:sub(1, 90) end
     end
     if i % LINES_PER_FRAME == 0 then coroutine.yield(0) end
   end
   log(string.format('[DeckPicker] %s: %d entries, %d bad lines (split %.2fs, decode %.2fs cpu)',
     job.url, #items, bad, t1 - t0, os.clock() - t1))
+  for _, sample in ipairs(samples) do log('[DeckPicker]   bad line ' .. sample) end
   if #items == 0 then
     log('[DeckPicker] ' .. job.url .. ': no deck lines found (needs one deck object per line)')
   else
@@ -2253,6 +2396,46 @@ local function fetchLines(url, onItems)
     end
     jobs[#jobs + 1] = { url = url, text = req.text or '', onItems = onItems }
     runNextJob()
+  end)
+end
+
+-- Fetches the published data version; downloads the data only if it differs
+-- from what this tablet has, and applies it only if every file arrives whole.
+function checkOnlineData()
+  WebRequest.get(VERSION_URL, function(req)
+    if not req.is_done and req.error == nil then return end
+    if req.error ~= nil or (req.response_code and req.response_code >= 400) then
+      log('[DeckPicker] online data check skipped (' .. tostring(req.error or req.response_code) .. ')')
+      return
+    end
+    local ok, info = pcall(JSON.decode, req.text or '')
+    if not ok or type(info) ~= 'table' or type(info.version) ~= 'string' then
+      log('[DeckPicker] online data check: unreadable version.json')
+      return
+    end
+    if info.version == dataVersion then return end
+    log('[DeckPicker] online data ' .. info.version .. ' differs from built-in ' .. dataVersion .. ': updating')
+    local got = {}
+    local function apply()
+      if not (got.decks and got.precons and got.avg) then return end
+      if #got.decks ~= tonumber(info.decks) or #got.precons ~= tonumber(info.precons) then
+        log(string.format('[DeckPicker] online data incomplete (%d/%s decks, %d/%s precons): keeping built-in',
+          #got.decks, tostring(info.decks), #got.precons, tostring(info.precons)))
+        return
+      end
+      local avg = {}
+      for _, e in ipairs(got.avg) do
+        if e.id and e.slug and type(e.lists) == 'table' then avg[e.id] = { e.slug, e.lists } end
+      end
+      if ingest({ decks = got.decks, precons = got.precons, avg = avg, version = info.version }, 'online', true) then
+        log('[DeckPicker] now using online data ' .. info.version .. ': ' .. #pool .. ' decks')
+        recompute(lastClicker)
+        render()
+      end
+    end
+    fetchLines(DATA_URL, function(items) got.decks = items; apply() end)
+    fetchLines(PRECONS_URL, function(items) got.precons = items; apply() end)
+    fetchLines(AVG_URL, function(items) got.avg = items; apply() end)
   end)
 end
 
@@ -2288,16 +2471,7 @@ function onLoad(state)
   recompute(nil)
   render()
 
-  fetchLines(DATA_URL, function(items)
-    if ingest({ decks = items }, 'online') then
-      log('[DeckPicker] loaded ' .. #pool .. ' decks online')
-      recompute(lastClicker)
-      render()
-    end
-  end)
-  fetchLines(PRECONS_URL, function(items)
-    if ingest({ precons = items }, dataSource) then render() end
-  end)
+  checkOnlineData()
 end
 
 -- ---------------------------------------------------------------- Test API

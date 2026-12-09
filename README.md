@@ -21,6 +21,9 @@ In TTS, open **Objects → Saved Objects → DeckPicker**, take a seat, and use 
   number next to each tag is how many decks carry it. Filter groups combine with AND.
 - **Exclude recent:** skips the last 15 decks *you* spawned (whoever clicks Reroll or a filter).
 - **Reset** clears every filter. **Reroll** picks a random match; **<** and **>** step through them.
+- **Find commander:** type part of a commander's name (typos and accents are fine) and pick one.
+  It replaces the Colors row (click it to change, **X** to go back to colors); the other filters
+  still apply on top, and if nothing fits they relax, never the commander.
 
 ### Precons tab
 Official precons, newest first, 8 per page. Tap one to select it. Precons are never in the random pool.
@@ -55,21 +58,16 @@ card, for example *No Colorless B1 decks; showing Colorless B2*. Tags are relaxe
 bracket, then colors. With **Exclude recent** on, decks you spawned recently stay hidden unless
 nothing else is left.
 
-On load the tablet also fetches `DATA_URL` and `PRECONS_URL` (see the top of `src/deckpicker.lua`).
-Whatever they return is merged over the built-in set: a deck with the same `id` replaces the
-built-in one, new ids are added. If they fail (e.g. the repo isn't public yet) the built-in set is
-used and the log says the URL was unavailable. (They aren't published yet, so today every load
-logs two "404" lines; `task health` and the tests don't depend on them.)
+**Online updates.** Every build also writes `dist/version.json`, `decks.min.json`,
+`precons.min.json` and `avg.min.json`. On load the tablet fetches only `version.json` (a few
+bytes); if it matches the built-in data, nothing else is downloaded. If it differs (an older saved
+tablet after a data update), the tablet downloads the three files and, once all of them arrive
+complete, uses them instead of its built-in data; any failure leaves the built-in data in place.
+Commit `dist/` together after `task build`: `tests/python/test_online_files.py` fails if they
+drift apart, and `task health` warns if GitHub has a different build than this checkout.
 
-The URLs must serve a JSON array with **one deck object per line**:
-
-```bash
-python3 tools/build_object.py --write-min   # writes dist/decks.min.json and dist/precons.min.json
-```
-
-TTS's `JSON.decode` takes minutes on a multi-megabyte string, so the tablet splits the download
-into lines and decodes a few decks per frame (the full 1,140-deck set loads in about 6 seconds
-without stalling the game).
+The files hold one entry per line, because TTS's `JSON.decode` takes minutes on a
+multi-megabyte string; the tablet splits the download into lines and decodes a few per frame.
 
 ## Development
 

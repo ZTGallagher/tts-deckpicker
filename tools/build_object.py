@@ -4,7 +4,8 @@
     python3 tools/build_object.py            # writes dist/DeckPicker.json
     python3 tools/build_object.py --install  # also copies it into TTS's Saved Objects folder
     python3 tools/build_object.py --per-cell 8       # cap embedded decks per (identity, bracket) cell
-    python3 tools/build_object.py --write-min        # also write dist/decks.min.json + precons.min.json
+    (every build also writes dist/version.json, decks.min.json, precons.min.json and avg.min.json:
+     the files tablets fetch to update themselves; see write_online)
     python3 tools/build_object.py --decks other.json # embed another deck file
 
 The tablet works offline: this embeds every deck in data/decks.json (or up to
@@ -204,12 +205,27 @@ def trim_precon(p: dict) -> dict:
     return {k: p[k] for k in PRECON_FIELDS if p.get(k) not in (None, [], "")}
 
 
-def embedded_data(per_cell: int = 0) -> dict:
-    data = {"decks": [], "precons": [], "taxonomy": {}}
+def selected(per_cell: int = 0) -> tuple[list, list]:
+    """The decks and precons a build ships: embedded and published alike."""
     decks = pick_decks(_deck_list(_load(DECKS)) if DECKS.exists() else [], per_cell)
     precons = []
     if PRECONS.exists():
         precons = [p for p in _deck_list(_load(PRECONS)) if isinstance(p, dict) and isinstance(p.get("list"), str)]
+    return decks, precons
+
+
+def avg_for(decks: list, precons: list) -> dict | None:
+    """The average-deck index, cut to commanders the build ships."""
+    avg = _load(AVG_INDEX) if AVG_INDEX.exists() else None
+    if not isinstance(avg, dict):
+        return None
+    wanted = {" + ".join(sorted(d.get("commanders") or [])) for d in decks + precons}
+    return {k: v for k, v in avg.items() if k in wanted}
+
+
+def embedded_data(per_cell: int = 0) -> dict:
+    data = {"decks": [], "precons": [], "taxonomy": {}}
+    decks, precons = selected(per_cell)
     tax = _load(TAXONOMY) if TAXONOMY.exists() else None
     if isinstance(tax, dict):
         data["taxonomy"] = {
@@ -235,11 +251,28 @@ def embedded_data(per_cell: int = 0) -> dict:
     data["precons"] = [packed(trim_precon(p)) for p in precons]
     # Sent with feedback so ratings can be tied to the data the player saw.
     data["version"] = data_version()
-    avg = _load(AVG_INDEX) if AVG_INDEX.exists() else None
-    if isinstance(avg, dict):
-        wanted = {" + ".join(sorted(d.get("commanders") or [])) for d in decks + precons}
-        data["avg"] = {k: v for k, v in avg.items() if k in wanted}
+    avg = avg_for(decks, precons)
+    if avg is not None:
+        data["avg"] = avg
     return data
+
+
+def write_online(per_cell: int = 0) -> dict:
+    """The files a tablet fetches to update itself without being re-saved.
+
+    version.json is tiny and fetched on every load; the other three only when
+    its version differs from the tablet's built-in data. They hold exactly
+    what embedded_data() embeds, as plain lists, one entry per line.
+    """
+    decks, precons = selected(per_cell)
+    avg = avg_for(decks, precons) or {}
+    out = OUT.parent
+    write_min([trim_deck(d) for d in decks], out / "decks.min.json")
+    write_min([trim_precon(p) for p in precons], out / "precons.min.json")
+    write_min([{"id": k, "slug": v[0], "lists": v[1]} for k, v in sorted(avg.items())], out / "avg.min.json")
+    info = {"version": data_version(), "decks": len(decks), "precons": len(precons), "avg": len(avg)}
+    (out / "version.json").write_text(json.dumps(info) + "\n", encoding="utf-8")
+    return info
 
 
 def coverage(decks: list) -> dict:
@@ -322,10 +355,14 @@ def write_min(decks: list, path: Path):
 
     The tablet splits on newlines and decodes each line on its own (a few per
     frame), because decoding one multi-megabyte JSON string in TTS takes minutes.
+    Written as ASCII; see the comment below.
     """
-    lines = (json.dumps(d, ensure_ascii=False, separators=(",", ":")) for d in decks)
+    # ASCII only (\uXXXX escapes): TTS's Lua patterns compare only a character's
+    # low byte, so an emoji whose UTF-16 unit ends in 0A or 7B splits a line or
+    # breaks brace matching.
+    lines = (json.dumps(d, ensure_ascii=True, separators=(",", ":")) for d in decks)
     path.write_text("[\n" + ",\n".join(lines) + "\n]\n", encoding="utf-8")
-    print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size / 1024:.0f} KB, {len(decks)} decks)")
+    print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size / 1024:.0f} KB, {len(decks)} entries)")
 
 
 def data_version() -> str:
@@ -398,21 +435,13 @@ def main() -> int:
                     help="embed at most N decks per (color identity, bracket) cell (default 0 = all)")
     ap.add_argument("--decks", type=Path, default=None,
                     help="deck data to embed instead of data/decks.json")
-    ap.add_argument("--write-min", action="store_true",
-                    help="also write dist/decks.min.json and dist/precons.min.json (one deck per line)")
     args = ap.parse_args()
     if args.decks:
         global DECKS
         DECKS = args.decks.resolve()
 
-    if args.write_min:
-        decks = [trim_deck(d) for d in _deck_list(_load(DECKS)) if d.get("list")]
-        write_min(decks, OUT.parent / "decks.min.json")
-        if PRECONS.exists():
-            write_min([trim_precon(p) for p in _deck_list(_load(PRECONS)) if p.get("list")],
-                      OUT.parent / "precons.min.json")
-
     data = embedded_data(args.per_cell)
+    write_online(args.per_cell)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     obj = build(data)
     OUT.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")

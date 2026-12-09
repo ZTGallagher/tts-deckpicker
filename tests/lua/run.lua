@@ -437,6 +437,195 @@ test('feedback: the service being down falls back to local memory', function()
   has(h.screen(), "Couldn't reach", 'note')
 end)
 
+
+-- Commander key as the tablet builds it (partners sorted, joined by " + ").
+local function keyOf(d)
+  local names = {}
+  for i, n in ipairs(d.commanders or {}) do names[i] = n end
+  table.sort(names)
+  return table.concat(names, ' + ')
+end
+
+-- A commander with pool decks in at least two brackets, and one bracket it lacks.
+local function commanderWithBrackets()
+  local by = {}
+  for _, d in pairs(deckData()) do
+    local k = keyOf(d)
+    by[k] = by[k] or { brackets = {}, n = 0 }
+    by[k].brackets[d.bracket] = true
+    by[k].n = by[k].n + 1
+  end
+  local keys = {}
+  for k in pairs(by) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for _, k in ipairs(keys) do
+    local e, n, missing = by[k], 0, nil
+    for b = 1, 5 do if e.brackets[b] then n = n + 1 elseif not missing then missing = b end end
+    if n >= 2 and missing and not k:find('+', 1, true) then return k, e, missing end
+  end
+end
+
+local function pickCommander(h, query, key)
+  h.click('onOpenCommander', 'White')
+  eq(#h.inputs, 1, 'search box shown')
+  h.env.onCmdSearchInput(nil, 'White', query)
+  checkHandlers(h, 'commander search')
+  for i = 1, 6 do
+    local l = h.label('onCmdPick_' .. i)
+    if l and l:sub(1, #key) == key then h.click('onCmdPick_' .. i, 'White'); return end
+  end
+  error(key .. ' not in the results for "' .. query .. '":\n' .. h.screen())
+end
+
+test('picker: find a commander, browse only its decks', function()
+  local key, info = commanderWithBrackets()
+  ok(key, 'a commander with decks in two brackets')
+  local h = tablet()
+  pickCommander(h, key:sub(1, 8), key)
+  eq(#h.inputs, 0, 'search box gone after picking')
+  has(h.label('onOpenCommander') or '', key:sub(1, 20), 'commander shown in the filter row')
+  eq(h.label('onColor_W'), nil, 'color buttons hidden while a commander is chosen')
+  local s = h.env.dpState()
+  eq(s.matches, info.n, 'matches = that commander\'s pool decks')
+  eq(s.note, nil, 'exact match, no fallback note')
+  for _, fn in ipairs({ 'onReroll', 'onNext', 'onNext', 'onPrev' }) do
+    h.click(fn)
+    eq(keyOf(deckData()[h.env.dpState().current]), key, fn .. ' stays on the commander')
+  end
+end)
+
+test('picker: commander plus a bracket it lacks relaxes the bracket, not the commander', function()
+  local key, _, missing = commanderWithBrackets()
+  local h = tablet()
+  pickCommander(h, key:sub(1, 8), key)
+  h.click('onBracket_' .. missing)
+  local s = h.env.dpState()
+  ok(s.note, 'a fallback note explains the relaxed bracket')
+  has(s.note, key:match('^[^,+]+'), 'note names the commander')
+  eq(keyOf(deckData()[s.current]), key, 'still that commander')
+end)
+
+test('picker: clear, reset, and save/load of the commander filter', function()
+  local key = commanderWithBrackets()
+  local h = tablet()
+  pickCommander(h, key:sub(1, 8), key)
+  local h2 = tablet(h.env.onSave())
+  has(h2.label('onOpenCommander') or '', key:sub(1, 20), 'commander kept across save/load')
+  eq(h2.env.dpState().matches, h.env.dpState().matches, 'same matches after load')
+  h.click('onClearCommander', 'White')
+  ok(h.label('onColor_W'), 'colors back after clearing')
+  eq(h.env.dpState().matches, 2297, 'all decks match again')
+  pickCommander(h, key:sub(1, 8), key)
+  h.click('onResetFilters', 'White')
+  ok(h.label('onColor_W'), 'Reset clears the commander too')
+end)
+
+test('picker: search offers only commanders with pool decks', function()
+  local inPool = {}
+  for _, d in pairs(deckData()) do inPool[keyOf(d)] = true end
+  local precons = json.decode(readFile('data/precons.json')).decks
+  local only
+  for _, d in ipairs(precons) do
+    local k = keyOf(d)
+    if k ~= '' and not inPool[k] and not k:find('+', 1, true) then only = k; break end
+  end
+  ok(only, 'a precon-only commander exists')
+  local h = tablet()
+  h.click('onOpenCommander', 'White')
+  h.env.onCmdSearchInput(nil, 'White', only)
+  for i = 1, 6 do
+    local l = h.label('onCmdPick_' .. i)
+    ok(not (l and l:sub(1, #only) == only), 'precon-only commander offered: ' .. only)
+  end
+  h.click('onCommanderCancel', 'White')
+  eq(#h.inputs, 0, 'cancel removes the search box')
+  ok(h.label('onReroll'), 'card and navigation back after cancel')
+end)
+
+
+-- A tablet whose version.json request is still open (not failed like tablet()).
+local function onlineTablet()
+  local h = stub.load(SOURCE)
+  h.env.onLoad(nil)
+  local req = h.find('version.json')
+  ok(req, 'the tablet checks the online data version on load')
+  return h, req
+end
+
+-- The published files, with the first deck line removed and one deck renamed.
+local function changedOnline()
+  local lines = {}
+  for line in readFile('dist/decks.min.json'):gmatch('[^\n]+') do lines[#lines + 1] = line end
+  local removed = json.decode(lines[2]:gsub(',%s*$', '')).id
+  table.remove(lines, 2)
+  local renamed = json.decode(lines[2]:gsub(',%s*$', ''))
+  lines[2] = lines[2]:gsub('"name":"[^"]*"', '"name":"Renamed Online"', 1)
+  local decks = table.concat(lines, '\n')
+  local info = json.decode(readFile('dist/version.json'))
+  info.version = 'dONLINE0001'
+  info.decks = info.decks - 1
+  return { decks = decks, info = info, removed = removed, renamed = renamed.id }
+end
+
+test('online data: same version downloads nothing', function()
+  local h, req = onlineTablet()
+  h.respond(req, 200, readFile('dist/version.json'))
+  eq(#h.requests, 0, 'requests after a matching version')
+  eq(h.env.dpState().source, 'embedded', 'data source')
+end)
+
+test('online data: a newer version replaces the built-in data', function()
+  local o = changedOnline()
+  local h, req = onlineTablet()
+  h.respond(req, 200, o.info)
+  h.respond(h.find('decks.min.json'), 200, o.decks)
+  h.respond(h.find('precons.min.json'), 200, readFile('dist/precons.min.json'))
+  h.respond(h.find('avg.min.json'), 200, readFile('dist/avg.min.json'))
+  local s = h.env.dpState()
+  eq(s.source, 'online', 'data source')
+  eq(s.pool, 2296, 'decks (one removed upstream)')
+  eq(h.env.dpSelectId({ id = o.removed }), nil, 'the removed deck is gone')
+  h.env.dpSelectId({ id = o.renamed })
+  has(h.screen(), 'Renamed Online', 'the renamed deck shows its new name')
+  -- Emoji and accents arrive escaped (\uXXXX) and must decode to the same text.
+  local fancy = findDeck(function(x) return x.id ~= o.removed and x.name:find('\240', 1, true) end)
+  ok(fancy, 'a deck with an emoji in its name')
+  h.env.dpSelectId({ id = fancy.id })
+  has(h.screen(), fancy.name, 'emoji name after the online update')
+  -- Averages still work from the online index.
+  local d = findDeck(function(x) return x.bracket == 3 and x.id ~= o.removed end)
+  select(h, d.id)
+  -- Feedback reports the online version.
+  spawn(h, 'White')
+  h.click('onTab_feedback', 'White')
+  h.respond(h.find('/recent'), 200, { ok = true, recent = {} })
+  h.click('onRow_feedback_1', 'White')
+  h.click('onFbChoice_Salttableannoyance_2', 'White')
+  h.click('onFbSend', 'White')
+  eq(json.decode(h.find('/feedback').body).data_version, 'dONLINE0001', 'data version sent with ratings')
+end)
+
+test('online data: a failed or short download keeps the built-in data', function()
+  local o = changedOnline()
+  -- One file fails.
+  local h, req = onlineTablet()
+  h.respond(req, 200, o.info)
+  h.respond(h.find('decks.min.json'), 200, o.decks)
+  h.respond(h.find('precons.min.json'), 500, 'oops')
+  h.respond(h.find('avg.min.json'), 200, readFile('dist/avg.min.json'))
+  eq(h.env.dpState().source, 'embedded', 'after a failed file')
+  eq(h.env.dpState().pool, 2297, 'decks after a failed file')
+  -- A file arrives cut short (fewer decks than version.json promises).
+  h, req = onlineTablet()
+  o.info.decks = o.info.decks + 50
+  h.respond(req, 200, o.info)
+  h.respond(h.find('decks.min.json'), 200, o.decks)
+  h.respond(h.find('precons.min.json'), 200, readFile('dist/precons.min.json'))
+  h.respond(h.find('avg.min.json'), 200, readFile('dist/avg.min.json'))
+  eq(h.env.dpState().source, 'embedded', 'after a short file')
+  has(table.concat(h.logs, '\n'), 'incomplete', 'log says why')
+end)
+
 -- ------------------------------------------------------------------ run
 
 local passed, failed = 0, 0

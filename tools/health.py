@@ -304,6 +304,13 @@ def check_github(url: str) -> None:
         report("github data", WARN, f"published data {published} != this checkout's {local}", "gh_push")
     else:
         report("github data", OK, f"published data version {published} matches this checkout")
+    r = fetch(RAW + "dist/version.json")
+    online = (r.json() or {}).get("version") if r.code == 200 else None
+    if online != published:
+        report("online data", WARN, f"published version.json says {online or r.code}, the published tablet "
+               f"{published}: tablets would download data that doesn't match their own", "gh_push")
+    else:
+        report("online data", OK, f"version.json matches the published tablet ({online})")
     base = re.search(r"^local feedbackBase = '([^']*)'", script, re.M)
     if url and base and base.group(1) != url:
         report("github data", WARN, f"published tablet sends feedback to {base.group(1) or '(nowhere)'}, "
