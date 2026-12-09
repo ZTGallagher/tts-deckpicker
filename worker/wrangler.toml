@@ -4,11 +4,12 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 # account_id = "<YOUR_CLOUDFLARE_ACCOUNT_ID>"   # optional; wrangler asks if you have several accounts
 workers_dev = true
+preview_urls = false   # no per-version preview URLs; only the main address serves
 
 [[d1_databases]]
 binding = "DB"
 database_name = "deckpicker-feedback"
-database_id = "00000000-0000-0000-0000-000000000000"   # <REPLACE with id printed by `wrangler d1 create`>
+database_id = "2f853fc3-7e1a-49ff-a400-789478231799"
 migrations_dir = "migrations"
 
 # Daily cleanup of old rate-limit windows and 180-day-old spawns (feedback itself is never deleted).

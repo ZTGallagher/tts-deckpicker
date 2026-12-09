@@ -1262,10 +1262,10 @@ end
 -- ---------------------------------------------------------------- Feedback tab
 
 -- The feedback service (worker/): stores ratings and each player's spawns, so
--- "your recent decks" survives this tablet being deleted. Empty until it is
--- deployed; the tab then works from this tablet's memory and says ratings
--- can't be sent yet. dpSetFeedbackBase points it elsewhere for testing.
-local feedbackBase = ''
+-- "your recent decks" survives this tablet being deleted. Public, not a secret.
+-- Empty = the tab works from this tablet's memory only. dpSetFeedbackBase
+-- points it elsewhere for testing.
+local feedbackBase = 'https://deckpicker-feedback.polysloth.workers.dev'
 local serverRecent = {}   -- steam id -> { status = 'loading'|'ok'|'error', list = {...}, at = time }
 
 -- A real SteamID64, or nil (hot-seat colors have none).
