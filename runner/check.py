@@ -2,8 +2,9 @@
 """Weekly deck check: are the decks we ship still legal, spawnable and true to
 their bracket, and are the services a spawn depends on up?
 
-    python3 runner/check.py                    # everything (network; ~25 min, mostly Archidekt)
-    python3 runner/check.py --no-upstream      # skip re-fetching every Archidekt deck
+    python3 runner/check.py                    # everything (network; ~10 min on a fresh machine)
+    python3 runner/check.py --no-upstream      # skip re-fetching Archidekt decks
+    python3 runner/check.py --upstream-groups 1   # re-fetch every Archidekt deck, not this week's quarter
     python3 runner/check.py --limit 50         # first 50 decks only (testing)
 
 It changes no data. It writes reports/deck-check.md (for a person) and
@@ -12,14 +13,16 @@ GitHub issue when `problems` isn't empty and closes it when a run is clean).
 
 Problems (need a person):
   - a card is now banned in Commander, or a deck now breaks its bracket's
-    rules (the Game Changer list changed), per Commander Spellbook's card data
+    rules (the Game Changer list changed), per this week's Scryfall data laid
+    over Commander Spellbook's card flags
   - a card name the backup spawner's table (dist/cards.txt) doesn't know
   - a service a spawn needs is down (importer, feedback service, GitHub data),
     or sampled card images are missing from the image mirror
 Notes (worth a look, nothing broken):
   - new review notes (two-card combos below bracket 4, Spellbook disagrees)
   - precons that, as printed, contain cards banned since
-  - Archidekt decks deleted, made private or edited since we took our copy.
+  - Archidekt decks deleted, made private or edited since we took our copy
+    (a quarter of them each week, so each deck about monthly).
     Our copy still spawns exactly as curated; only "Copy link" is affected.
 """
 from __future__ import annotations
@@ -46,6 +49,11 @@ CARDS_TXT = ROOT / "dist" / "cards.txt"
 REPORTS = ROOT / "reports"
 IMAGE_BASE = "https://img.klrmngr.com/display/"   # same URLs the tablet's backup spawner builds
 IMAGE_SAMPLE = 60
+BULK = ROOT / ".cache" / "bulk"
+ORACLE_INDEX = "https://api.scryfall.com/bulk-data/oracle-cards"   # one entry per card
+ORACLE_MAX_AGE = 6 * 86400
+# Oracle entries that aren't cards in a deck; their legality would shadow a real card's.
+NOT_DECK_LAYOUTS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar"}
 UPSTREAM_MAX_AGE = 6   # days: a weekly run always sees this week's Archidekt
 SECTIONS = {"commander": "commanders", "commanders": "commanders", "deck": "cards", "mainboard": "cards"}
 
@@ -82,6 +90,72 @@ def known_card_names(path: Path = CARDS_TXT) -> set[str]:
 
 # ------------------------------------------------------------------ rules
 
+def download_oracle() -> Path:
+    """Scryfall's oracle-cards bulk file (one entry per card, ~25 MB), at most 6 days old."""
+    import time
+    path = BULK / "oracle-cards.jsonl.gz"
+    if path.exists() and time.time() - path.stat().st_mtime < ORACLE_MAX_AGE:
+        return path
+    meta = request_json(ORACLE_INDEX, max_age_days=0.5)
+    url = meta.get("jsonl_download_uri") or meta["download_uri"]
+    BULK.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    tmp = path.with_suffix(".part")
+    with urllib.request.urlopen(req, timeout=600) as resp, open(tmp, "wb") as out:
+        while chunk := resp.read(1 << 20):
+            out.write(chunk)
+    tmp.replace(path)
+    return path
+
+
+def oracle_cards(path: Path):
+    import gzip
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip().rstrip(",")
+            if line.startswith("{"):
+                yield json.loads(line)
+
+
+def apply_scryfall(cards: dict, oracle) -> int:
+    """Overwrite each card's Game Changer and ban flags in the estimator's card
+    index (Commander Spellbook's, cached up to 30 days) with this week's Scryfall
+    data, and add cards Spellbook doesn't know yet. Bans and the Game Changer
+    list are what change between runs; the other flags (extra turns, land
+    denial) come from Spellbook and rarely do.
+
+    Only Scryfall's "banned" makes a card illegal here: "not_legal" also covers
+    unreleased cards and joke sets, which aren't bans. A card's full name wins
+    over another card's face name ("Bind" vs the joke card "Bind // Liberate").
+    Returns how many entries changed or were added."""
+    import bracket_local
+    key = bracket_local._key
+    exact, faces = {}, {}
+    for c in oracle:
+        if c.get("layout") in NOT_DECK_LAYOUTS or c.get("set_type") in ("token", "memorabilia"):
+            continue
+        exact[key(c["name"])] = c
+        if " // " in c["name"]:
+            for f in c["name"].split(" // "):
+                faces.setdefault(key(f), c)
+    changed = 0
+    for k, c in list(exact.items()) + [(k, c) for k, c in faces.items() if k not in exact]:
+        status = (c.get("legalities") or {}).get("commander")
+        gc = bool(c.get("game_changer"))
+        entry = cards.get(k)
+        if entry is None:
+            cards[k] = {"name": c["name"], "gc": gc, "et": False, "mld": False, "legal": status != "banned",
+                        "mv": c.get("cmc"), "land": "Land" in (c.get("type_line") or "")}
+            changed += 1
+            continue
+        legal = False if status == "banned" else True if status == "legal" else entry.get("legal", True)
+        if entry.get("gc") != gc or entry.get("legal") != legal:
+            entry["gc"], entry["legal"] = gc, legal
+            changed += 1
+    return changed
+
+
 def rule_findings(deck: dict, spellbook: dict) -> tuple[list[str], list[str]]:
     """Hard flags and review notes that are new since the deck was selected."""
     import discover as dv
@@ -93,9 +167,12 @@ def rule_findings(deck: dict, spellbook: dict) -> tuple[list[str], list[str]]:
     return [h for h in hard if h not in old], [r for r in review if r not in old]
 
 
-def check_rules(decks: list[dict], precons: list[dict]) -> tuple[list[dict], list[dict]]:
+def check_rules(decks: list[dict], precons: list[dict], oracle_path: Path | None = None) -> tuple[list[dict], list[dict]]:
     import discover as dv
     problems, notes = [], []
+    if oracle_path:
+        n = apply_scryfall(dv.local_estimator().cards, oracle_cards(oracle_path))
+        print(f"scryfall: {n} card flags updated or added over Spellbook's", flush=True)
     for d in decks:
         cmds, cards = parse_list(d.get("list", ""))
         sb = dv.spellbook_check(cmds, cards)
@@ -146,9 +223,18 @@ def upstream_change(deck: dict, fetched: dict | None) -> str | None:
     return f"edited on Archidekt since our copy: +{len(added)} / -{len(removed)} cards"
 
 
-def check_upstream(decks: list[dict], workers: int = 2) -> list[dict]:
+def upstream_group(deck_id: str, groups: int) -> int:
+    """Which of `groups` weekly groups a deck's Archidekt re-check falls in (stable)."""
+    import zlib
+    return zlib.crc32(deck_id.encode()) % groups
+
+
+def check_upstream(decks: list[dict], workers: int = 2, groups: int = 1, group: int = 0) -> list[dict]:
+    """Re-fetch Archidekt decks. With groups=4, only the quarter in `group`:
+    a weekly run with group = ISO week % 4 sees every deck about once a month."""
     import archidekt
-    targets = [d for d in decks if d.get("source_type") == "archidekt"]
+    targets = [d for d in decks if d.get("source_type") == "archidekt"
+               and upstream_group(d["id"], groups) == group % groups]
 
     def one(d):
         deck_id = int(d["id"].split("/", 1)[1])
@@ -224,6 +310,9 @@ def render(result: dict) -> str:
     skipped = [k for k, v in result["ran"].items() if not v]
     if skipped:
         lines += [f"Skipped this run: {', '.join(skipped)}.", ""]
+    share = result.get("upstream_share")
+    if result["ran"].get("upstream") and share and share != "all":
+        lines += [f"Archidekt re-check: a quarter of the decks this week ({share}); each deck is seen about monthly.", ""]
     for title, items in (("Problems", result["problems"]), ("Notes", result["notes"])):
         lines += [f"## {title}", ""]
         if not items:
@@ -246,8 +335,13 @@ def render(result: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--no-upstream", action="store_true", help="don't re-fetch Archidekt decks")
+    ap.add_argument("--upstream-groups", type=int, default=4,
+                    help="re-fetch 1/N of the Archidekt decks, picked by ISO week (default 4: each deck "
+                         "about monthly); 1 = all")
     ap.add_argument("--no-services", action="store_true", help="skip live service and image checks")
     ap.add_argument("--limit", type=int, default=0, help="only the first N decks (testing)")
+    ap.add_argument("--no-scryfall", action="store_true",
+                    help="use Spellbook's (cached) ban and Game Changer flags instead of this week's Scryfall data")
     args = ap.parse_args()
 
     decks = json.loads(DECKS.read_text(encoding="utf-8"))
@@ -256,18 +350,21 @@ def main() -> int:
     if args.limit:
         decks, precons = decks[:args.limit], precons[:max(1, args.limit // 10)]
 
-    problems, notes = check_rules(decks, precons)
+    problems, notes = check_rules(decks, precons, None if args.no_scryfall else download_oracle())
     problems += check_card_table(decks, precons, known_card_names())
     if not args.no_services:
         problems += check_services()
         problems += check_images()
+    groups = max(1, args.upstream_groups)
+    group = dt.date.today().isocalendar().week % groups
     if not args.no_upstream:
-        notes += check_upstream(decks)
+        notes += check_upstream(decks, groups=groups, group=group)
 
     result = {
         "date": dt.date.today().isoformat(), "decks": len(decks), "precons": len(precons),
         "ran": {"rules": True, "card table": True, "services": not args.no_services,
                 "upstream": not args.no_upstream},
+        "upstream_share": f"group {group + 1} of {groups}" if groups > 1 else "all",
         "problems": problems, "notes": notes,
     }
     REPORTS.mkdir(exist_ok=True)

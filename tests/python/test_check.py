@@ -94,6 +94,58 @@ class Upstream(unittest.TestCase):
         self.assertIn("fetch failed", out["archidekt/2"], "a server error isn't reported as a deleted deck")
         self.assertNotIn("edhrec-avg/x/core", out, "only Archidekt decks are re-fetched")
 
+    def test_groups_split_the_decks(self):
+        decks = [{"id": f"archidekt/{i}", "source_type": "archidekt"} for i in range(400)]
+        seen = []
+        with mock.patch.object(check, "request_json", lambda url, max_age_days: seen.append(url) or None):
+            for g in range(4):
+                check.check_upstream(decks, workers=1, groups=4, group=g)
+        self.assertEqual(len(seen), 400, "four weeks re-fetch every deck exactly once")
+        self.assertEqual(len(set(seen)), 400)
+        sizes = [sum(check.upstream_group(d["id"], 4) == g for d in decks) for g in range(4)]
+        self.assertTrue(all(70 < n < 130 for n in sizes), sizes)
+
+
+class Scryfall(unittest.TestCase):
+    def cards(self):
+        return {"sol ring": {"name": "Sol Ring", "gc": False, "et": False, "mld": False, "legal": True},
+                "rhystic study": {"name": "Rhystic Study", "gc": False, "et": False, "mld": False, "legal": True},
+                "dockside extortionist": {"name": "Dockside Extortionist", "gc": True, "et": False,
+                                          "mld": False, "legal": True},
+                "bind": {"name": "Bind", "gc": False, "et": False, "mld": False, "legal": True},
+                "time warp": {"name": "Time Warp", "gc": False, "et": True, "mld": False, "legal": True}}
+
+    def oracle(self):
+        def c(name, commander="legal", gc=False, **kw):
+            return {"name": name, "legalities": {"commander": commander}, "game_changer": gc,
+                    "layout": "normal", "set_type": "expansion", "cmc": 2.0, "type_line": "Instant", **kw}
+        return [c("Sol Ring"), c("Rhystic Study", gc=True), c("Dockside Extortionist", "banned"),
+                c("Bind"), c("Bind // Liberate", "not_legal", layout="split", set_type="funny"),
+                c("Time Warp"), c("Brand New Card", "not_legal"),
+                c("Bind the Monster // Bind the Monster", "not_legal", layout="art_series")]
+
+    def test_overlay(self):
+        cards = self.cards()
+        changed = check.apply_scryfall(cards, self.oracle())
+        self.assertTrue(cards["rhystic study"]["gc"], "a new Game Changer")
+        self.assertFalse(cards["dockside extortionist"]["legal"], "a new ban")
+        self.assertFalse(cards["dockside extortionist"]["gc"])
+        self.assertTrue(cards["bind"]["legal"], "a joke card's face name doesn't shadow a real card")
+        self.assertTrue(cards["time warp"]["et"], "Spellbook-only flags are kept")
+        self.assertTrue(cards["brand new card"]["legal"], "not_legal (e.g. unreleased) isn't a ban")
+        self.assertIn("liberate", cards, "split faces are findable")
+        self.assertNotIn("bind the monster", cards, "art cards are skipped")
+        self.assertEqual(changed, 2 + 3)  # two flips; Brand New Card, Bind // Liberate, Liberate added
+
+    def test_reads_jsonl_and_json_array(self):
+        rows = self.oracle()[:2]
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d, "a.jsonl"), Path(d, "b.json")
+            a.write_text("\n".join(json.dumps(r) for r in rows))
+            b.write_text("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]")
+            self.assertEqual(list(check.oracle_cards(a)), rows)
+            self.assertEqual(list(check.oracle_cards(b)), rows)
+
 
 class Images(unittest.TestCase):
     def test_urls_match_the_tablet(self):

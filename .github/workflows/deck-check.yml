@@ -13,9 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       upstream:
-        description: "Re-fetch every Archidekt deck (~25 min)"
-        type: boolean
-        default: true
+        description: "Archidekt re-check: this week's quarter of the decks, all of them (~20 min), or none"
+        type: choice
+        options: [quarter, all, none]
+        default: quarter
 
 permissions:
   contents: read
@@ -37,12 +38,29 @@ jobs:
         with:
           python-version: "3.13"
 
+      # Commander Spellbook's card list and combo export take ~40 min to page
+      # through politely; kept a month. This week's bans and Game Changers come
+      # from Scryfall's bulk file (one download) on every run.
+      - name: Month stamp
+        id: month
+        run: echo "stamp=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Spellbook data (cached for the month)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/bulk/cards_index.json
+            .cache/bulk/variants.json.gz
+            .cache/bulk/variants_compact.json
+          key: spellbook-${{ steps.month.outputs.stamp }}
+
       - name: Check decks
         run: |
-          args=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.upstream }}" = "false" ]; then
-            args="--no-upstream"
-          fi
+          case "${{ inputs.upstream }}" in
+            all)  args="--upstream-groups 1" ;;
+            none) args="--no-upstream" ;;
+            *)    args="" ;;
+          esac
           python3 runner/check.py $args
 
       - name: Keep the report

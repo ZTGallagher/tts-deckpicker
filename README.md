@@ -138,8 +138,14 @@ bracket's rules (bans and the Game Changer list change), that the backup spawner
 every card, that the importer, feedback service and image mirror answer, and which Archidekt decks
 were deleted or edited since we took our copy. If it finds problems it opens or updates one issue
 labelled `deck-check` (GitHub emails you); a clean run closes it. Every run's report is attached as
-the `deck-check` artifact. Run it locally with `task data:check` (`-- --no-upstream` skips the
-~20-minute Archidekt re-fetch).
+the `deck-check` artifact.
+
+Bans and Game Changers come from Scryfall's bulk card file, downloaded fresh each run; the rarer
+bracket flags (extra turns, mass land denial) come from Commander Spellbook, whose data takes ~40
+minutes to page through politely and is cached for the month. Each week re-checks a quarter of the
+Archidekt decks, so every deck is seen about once a month. A run takes about 10 minutes (the first of
+each month longer). Run it locally with `task data:check` (`-- --no-upstream` skips Archidekt,
+`-- --upstream-groups 1` re-checks every deck); a manual run from the Actions tab offers the same.
 
 ## Credits
 

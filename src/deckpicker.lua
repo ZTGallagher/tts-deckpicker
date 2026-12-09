@@ -1,7 +1,24 @@
--- TTS Deck Picker
+--   .------------------------------------------------------------------.
+--   |                                                                  |
+--   |       ____            _        ____  _      _                    |
+--   |      |  _ \  ___  ___| | __   |  _ \(_) ___| | _____ _ __        |
+--   |      | | | |/ _ \/ __| |/ /   | |_) | |/ __| |/ / _ \ '__|       |
+--   |      | |_| |  __/ (__|   <    |  __/| | (__|   <  __/ |          |
+--   |      |____/ \___|\___|_|\_\   |_|   |_|\___|_|\_\___|_|          |
+--   |                                                                  |
+--   |                     {W}  {U}  {B}  {R}  {G}                      |
+--   |                                                                  |
+--   |          a Commander deck picker for Tabletop Simulator          |
+--   |                                                                  |
+--   |                 made by  J A M E S   K E E N A N                 |
+--   |                                                                  |
+--   '------------------------------------------------------------------'
+--
+-- Deck Picker, by James Keenan (github.com/ZTGallagher).
 -- A tablet that filters Commander decks by color, bracket, strategy and vibe,
--- spawns the pick through rikrassen's MTG Deck Importer server, and privately
--- tells the spawning player how the deck wins.
+-- spawns the pick through rikrassen's MTG Deck Importer server (or builds it
+-- itself when that's down), and privately tells the spawning player how the
+-- deck wins.
 -- https://github.com/ZTGallagher/tts-deckpicker
 
 local VERSION = '0.2.0'
