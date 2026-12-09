@@ -2149,6 +2149,7 @@ end
 -- ---------------------------------------------------------------- Spawning
 
 local busy = false
+local NO_ROOM = 'Deck Picker: no free space in front of your seat. Move or delete some piles, then click Spawn again.'
 
 local function splitLines(text)
   local lines = {}
@@ -2185,6 +2186,13 @@ function onSpawnClicked(_, color)
     useStates = true,             -- double-faced cards become flippable states
     preferOriginalPrinting = false,
   }
+
+  -- Check for room before asking the importer (deck, commander, tokens).
+  local _, room = freePileSlots(hand, 3, color)
+  if not room then
+    broadcastToColor(NO_ROOM, color, Color.Yellow)
+    return
+  end
 
   busy = true
   printToColor('Deck Picker: building ' .. deck.name .. '...', color, Color.Yellow)
@@ -2243,27 +2251,89 @@ local function spotTaken(pos)
   return false
 end
 
--- Positions for `count` piles in a row in front of the hand. If an earlier spawn
--- is still there, slide the whole row sideways so the new piles don't merge into it.
-function freePileSlots(hand, count)
-  local width = math.max(count, 1) * PILE_SPACING + 1
-  local shifts = { 0 }
-  for k = 1, 4 do shifts[#shifts + 1] = k * width; shifts[#shifts + 1] = -k * width end
-  local row
-  for _, shift in ipairs(shifts) do
-    row = {}
-    local clear = true
-    for i = 1, count do
-      local offset = shift + (i - (count + 1) / 2) * PILE_SPACING
-      local pos = hand.position + hand.forward * PILE_FORWARD + hand.right * offset
-      row[i] = pos
-      if clear and spotTaken(pos) then clear = false end
-    end
-    if clear then return row end
+-- Spots other tablets (or this one) just spawned into. The piles take a frame
+-- or two to exist for Physics.cast, so two spawns at the same moment would
+-- otherwise pick the same spot and merge. Kept on the Global script so every
+-- tablet on the table sees the others' claims.
+local CLAIM_SECONDS = 5
+local CLAIM_RADIUS = 2.5
+local localClaims = {}   -- used when Global isn't reachable (headless tests)
+
+local function readClaims()
+  local ok, t = pcall(function() return Global.getTable('dpPileClaims') end)
+  local claims = (ok and type(t) == 'table') and t or localClaims
+  local fresh, cutoff = {}, now() - CLAIM_SECONDS
+  for _, c in ipairs(claims) do
+    if (c.t or 0) >= cutoff then fresh[#fresh + 1] = c end
   end
-  -- Nowhere clear: stack beyond the first row instead of merging into it.
-  for i = 1, count do row[i] = row[i] + hand.forward * 4.5 end
-  return row
+  return fresh
+end
+
+local function claimSpots(row)
+  local claims = readClaims()
+  for _, pos in ipairs(row) do claims[#claims + 1] = { x = pos.x, z = pos.z, t = now() } end
+  localClaims = claims
+  pcall(function() Global.setTable('dpPileClaims', claims) end)
+end
+
+local function claimed(pos, claims)
+  for _, c in ipairs(claims) do
+    local dx, dz = pos.x - c.x, pos.z - c.z
+    if dx * dx + dz * dz < CLAIM_RADIUS * CLAIM_RADIUS then return true end
+  end
+  return false
+end
+
+local function flatDist2(a, b)
+  local dx, dz = a.x - b.x, a.z - b.z
+  return dx * dx + dz * dz
+end
+
+-- Hand positions of the other seated players: piles must stay nearer to the
+-- spawner's own hand than to any of theirs.
+local function otherHands(color, myHand)
+  local hands = {}
+  local ok, seated = pcall(getSeatedPlayers)
+  for _, c in ipairs(ok and seated or {}) do
+    if c ~= color and Player[c] then
+      local okH, h = pcall(function() return Player[c].getHandTransform(1) end)
+      -- A color sharing the spawner's hand zone isn't a neighbor.
+      if okH and h and flatDist2(h.position, myHand) > 1 then hands[#hands + 1] = h.position end
+    end
+  end
+  return hands
+end
+
+-- Positions for `count` piles in a row in front of the hand. If earlier piles
+-- are still there, try a little to either side, then rows further toward the
+-- table's center, but never into another seated player's area. Returns the
+-- row and true, or the first row and false when nothing nearby is free.
+local PILE_ROWS = { 0, 4.5, 9 }   -- extra distance forward for each fallback row
+function freePileSlots(hand, count, color)
+  count = math.max(count, 1)
+  local claims, others = readClaims(), otherHands(color, hand.position)
+  local first
+  for _, ahead in ipairs(PILE_ROWS) do
+    local width = count * PILE_SPACING + 1   -- one whole row to either side
+    for _, shift in ipairs({ 0, width, -width }) do
+      local row, clear = {}, true
+      for i = 1, count do
+        local offset = shift + (i - (count + 1) / 2) * PILE_SPACING
+        local pos = hand.position + hand.forward * (PILE_FORWARD + ahead) + hand.right * offset
+        row[i] = pos
+        if clear then
+          local mine = flatDist2(pos, hand.position)
+          for _, o in ipairs(others) do
+            if flatDist2(pos, o) <= mine then clear = false; break end
+          end
+        end
+        if clear and (claimed(pos, claims) or spotTaken(pos)) then clear = false end
+      end
+      first = first or row
+      if clear then return row, true end
+    end
+  end
+  return first, false
 end
 
 function onImporterResponse(req, deck, color, hand)
@@ -2289,7 +2359,15 @@ function onImporterResponse(req, deck, color, hand)
   end
   -- Lay the piles out in a row (deck, commander, tokens, in the server's order).
   local spawned = #objects
-  local slots = freePileSlots(hand, spawned)
+  local slots, room = freePileSlots(hand, spawned, color)
+  if not room then
+    -- Space filled up while the importer worked (it was free a moment ago).
+    -- Drop the piles a little above the first row rather than not at all.
+    for i = 1, #slots do slots[i] = slots[i] + Vector(0, 2, 0) end
+    broadcastToColor('Deck Picker: your area filled up while the deck was being built, so it landed on '
+      .. 'earlier piles. Check that nothing merged.', color, Color.Yellow)
+  end
+  claimSpots(slots)
   for i, line in ipairs(objects) do
     local pos = slots[i]
     spawnObjectJSON({ json = line, position = { pos.x, pos.y - 1, pos.z } })

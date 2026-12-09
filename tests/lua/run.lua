@@ -690,6 +690,70 @@ test('layout: no buttons overlap on any screen', function()
   end
 end)
 
+
+-- Tablets sharing one table (Global vars, piles, seats).
+local function worldTablet(world)
+  local h = stub.load(SOURCE, { world = world })
+  h.env.onLoad(nil)
+  h.failAll('raw.githubusercontent.com')
+  return h
+end
+local function spawnedAt(h)
+  local out = {}
+  for i, sp in ipairs(h.spawned) do out[i] = { x = sp.position[1], z = sp.position[3] } end
+  return out
+end
+local function near(a, b, r) return (a.x - b.x) ^ 2 + (a.z - b.z) ^ 2 < r * r end
+
+test('placement: two tablets spawning at once use different spots', function()
+  local world = stub.world()
+  local a, b = worldTablet(world), worldTablet(world)
+  -- Both clicked before either importer answer arrives; the piles haven't
+  -- landed for Physics.cast yet, only the claims on Global say they're there.
+  a.click('onSpawnClicked', 'White'); b.click('onSpawnClicked', 'White')
+  local lines = '{"n":1}\n{"n":2}\n{"n":3}'
+  a.respond(a.find('importer.rikrassen.com'), 200, lines)
+  b.respond(b.find('importer.rikrassen.com'), 200, lines)
+  local pa, pb = spawnedAt(a), spawnedAt(b)
+  eq(#pa + #pb, 6, 'piles spawned')
+  for _, p in ipairs(pa) do
+    for _, q in ipairs(pb) do ok(not near(p, q, 2.5), 'two tablets put piles on the same spot') end
+  end
+  -- Claims expire: after a while the first row is free again (its piles were moved away).
+  a.advance(10)
+  a.spawned = {}
+  spawn(a, 'White')
+  eq(spawnedAt(a)[2].x, 0, 'first row reused once old claims expire and the spot is clear')
+end)
+
+test('placement: piles stay in front of the spawner, never a neighbor', function()
+  local world = stub.world()
+  -- Blue sits close on White's right (White's hand is at x 0, z -20).
+  world.seats.Blue = { position = stub.vec(13, 1, -20), forward = stub.vec(0, 0, 1), right = stub.vec(1, 0, 0) }
+  local h = worldTablet(world)
+  -- White's first row is taken.
+  for _, x in ipairs({ -3.2, 0, 3.2 }) do world.piles[#world.piles + 1] = { x = x, z = -8 } end
+  spawn(h, 'White')
+  local blue, white = stub.vec(13, 1, -20), stub.vec(0, 1, -20)
+  for _, p in ipairs(spawnedAt(h)) do
+    ok((p.x - white.x) ^ 2 + (p.z - white.z) ^ 2 < (p.x - blue.x) ^ 2 + (p.z - blue.z) ^ 2,
+      string.format('pile at %.1f,%.1f is nearer Blue than White', p.x, p.z))
+    for _, q in ipairs(world.piles) do ok(not near(p, q, 2), 'pile dropped on an earlier one') end
+  end
+end)
+
+test('placement: no room asks the player to clear space, spawns nothing', function()
+  local world = stub.world()
+  local h = worldTablet(world)
+  for _, ahead in ipairs({ 0, 4.5, 9 }) do
+    for x = -10, 10, 1.6 do world.piles[#world.piles + 1] = { x = x, z = -8 + ahead } end
+  end
+  h.click('onSpawnClicked', 'White')
+  eq(h.find('importer.rikrassen.com'), nil, 'importer not asked')
+  has(h.messages[#h.messages].text, 'no free space', 'player told why')
+  eq(#h.spawned, 0, 'nothing spawned')
+end)
+
 -- ------------------------------------------------------------------ run
 
 local passed, failed = 0, 0

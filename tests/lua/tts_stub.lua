@@ -179,6 +179,12 @@ end
 
 -- Builds a fresh environment and loads `source` (the tablet script) into it.
 -- Returns a handle with the script's globals (`env`) and everything recorded.
+M.vec = vec
+
+function M.world()
+  return { globals = {}, piles = {}, seats = {} }
+end
+
 function M.load(source, opts)
   opts = opts or {}
   local h = {
@@ -200,6 +206,10 @@ function M.load(source, opts)
     setCustomAssets = function() end,
   }
 
+  -- opts.world: one table shared by several tablets (Global vars, piles on the
+  -- table, extra seats). Without it each tablet gets a world of its own.
+  local world = opts.world or M.world()
+  h.world = world
   local function hand()
     return { position = vec(0, 1, -20), forward = vec(0, 0, 1), right = vec(1, 0, 0) }
   end
@@ -209,12 +219,25 @@ function M.load(source, opts)
     -- A hot-seat color: seated, but no Steam account behind it.
     Red = { color = 'Red', steam_id = nil, steam_name = 'Red', seated = true, getHandTransform = hand },
   }
+  -- world.seats = { Blue = { position = vec(...), forward = ..., right = ... } }
+  for c, tr in pairs(world.seats) do
+    players[c] = { color = c, steam_id = '7656119800000' .. (#c + 1000), steam_name = c, seated = true,
+      getHandTransform = function() return tr end }
+  end
 
   local env = setmetatable({}, { __index = _G })
   env._G = env   -- the script registers handlers via _G[name]; keep them per tablet
   env.self = self
   env.Player = players
-  env.getSeatedPlayers = function() return { 'White', 'Red' } end
+  env.getSeatedPlayers = function()
+    local list = { 'White', 'Red' }
+    for c in pairs(world.seats) do list[#list + 1] = c end
+    return list
+  end
+  env.Global = {
+    getTable = function(k) return world.globals[k] end,
+    setTable = function(k, v) world.globals[k] = v end,
+  }
   env.JSON = { encode = json.encode, decode = json.decode }
   env.Vector = vec
   env.Color = setmetatable({}, { __index = function(_, k) return { k } end })
@@ -225,7 +248,16 @@ function M.load(source, opts)
   env.broadcastToAll = function(m) h.messages[#h.messages + 1] = { kind = 'broadcast', text = m, to = 'all' } end
   env.printToAll = function(m) h.messages[#h.messages + 1] = { kind = 'print', text = m, to = 'all' } end
   env.spawnObjectJSON = function(p) h.spawned[#h.spawned + 1] = p; return {} end
-  env.Physics = { cast = function() return {} end }
+  -- Piles in world.piles ({x, z}) are hit by a downward box cast over them.
+  env.Physics = { cast = function(p)
+    local hits = {}
+    for _, pile in ipairs(world.piles) do
+      if math.abs(pile.x - p.origin[1]) < 2 and math.abs(pile.z - p.origin[3]) < 2 then
+        hits[#hits + 1] = { hit_object = { type = 'Deck' } }
+      end
+    end
+    return hits
+  end }
   env.Wait = {
     time = function(fn, s) h.timers[#h.timers + 1] = { fn = fn, at = h.clock + (s or 0) } end,
     frames = function(fn) fn() end,

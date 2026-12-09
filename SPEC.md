@@ -41,7 +41,7 @@ Average decks are **not** in the random pool, except to pad a color × bracket c
 [      Copy link      ]  [        SPAWN DECK        ]
        small gray                 big green
 ```
-- **Spawn deck:** sends our snapshotted list to rikrassen's importer server (see §3). The deck appears in front of the player who pressed it, with commander(s) and tokens.
+- **Spawn deck:** sends our snapshotted list to rikrassen's importer server (see §3). The deck appears in front of the player who pressed it, with commander(s) and tokens. Piles go to the first free spot in a 3x3 grid of rows in front of that player's hand, never nearer another seated player's hand than their own and never onto earlier piles (checked with Physics.cast, plus short-lived claims in a Global table so simultaneous spawns from several tablets don't pick the same spot). With no free spot the tablet asks the player to clear space and spawns nothing.
 - **Copy link:** prints the source URL (Moxfield/Archidekt) to that player only.
 
 ### Private messages

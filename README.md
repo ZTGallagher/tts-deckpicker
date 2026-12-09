@@ -35,6 +35,9 @@ table). Tap one to select it again. **Show mine** switches the list to whoever c
 ### Action bar (every tab)
 - **SPAWN DECK** spawns the selected deck in front of your seat through rikrassen's importer server,
   then privately tells you how it wins.
+  New piles never land on earlier ones or in another seated player's area: they take the next free
+  spot in a 3x3 grid in front of you, and if that's full the tablet asks you to clear some space.
+  Several tablets can spawn at once; each records the spot it just used so they don't collide.
 - **Copy link** prints the deck's source link to you only (TTS has no clipboard; copy it from chat).
 
 To spawn a list of your own, paste it into the tablet's **Description** (right-click → Description)
