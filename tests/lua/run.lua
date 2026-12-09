@@ -626,6 +626,70 @@ test('online data: a failed or short download keeps the built-in data', function
   has(table.concat(h.logs, '\n'), 'incomplete', 'log says why')
 end)
 
+
+-- Buttons (not zero-size labels) on the top face must not overlap.
+local function layoutConst(name)
+  return tonumber(SOURCE:match('local ' .. name .. ' = ([%d%.]+)'))
+end
+local function checkLayout(h, where)
+  local units, mesh = layoutConst('BUTTON_UNITS'), layoutConst('MESH')
+  local sc = h.env.self.getScale()
+  local boxes = {}
+  for _, b in ipairs(h.env.self.getButtons()) do
+    if (b.width or 0) > 0 and b.position[2] > 0 then
+      local x, z = b.position[1] * sc.x * mesh, b.position[3] * sc.z * mesh
+      local w, d = b.width / units / 2, b.height / units / 2
+      for _, o in ipairs(boxes) do
+        if math.abs(x - o.x) < w + o.w - 0.01 and math.abs(z - o.z) < d + o.d - 0.01 then
+          error(string.format('%s: %s overlaps %s ("%s" / "%s")', where, b.click_function, o.fn,
+            tostring(b.label), tostring(o.label)), 0)
+        end
+      end
+      boxes[#boxes + 1] = { x = x, z = z, w = w, d = d, fn = b.click_function, label = b.label }
+    end
+  end
+  return #boxes
+end
+
+test('layout: no buttons overlap on any screen', function()
+  local h = tablet()
+  for _, mode in ipairs({ 'first', 'second', 'third' }) do
+    checkLayout(h, 'picker, color mode ' .. mode)
+    h.click('onColorMode', 'White')
+  end
+  h.click('onColor_W', 'White'); h.click('onColor_C', 'White')
+  checkLayout(h, 'picker with colors on')
+  h.click('onExclude', 'White')
+  checkLayout(h, 'picker with exclude on')
+  for _, c in ipairs({ 'onOpen_strategies', 'onOpen_vibes', 'onOpenAverage', 'onOpenCommander' }) do
+    h.click(c, 'White')
+    checkLayout(h, c)
+    h.click(c, 'White')
+  end
+  h.click('onOpenCommander', 'White')
+  h.env.onCmdSearchInput(nil, 'White', 'a')
+  checkLayout(h, 'commander search results')
+  -- The longest commander name in the pool.
+  local longest = ''
+  for _, d in pairs(deckData()) do
+    local k = keyOf(d)
+    if #k > #longest then longest = k end
+  end
+  h.env.onCmdSearchInput(nil, 'White', longest)
+  for i = 1, 6 do
+    local l = h.label('onCmdPick_' .. i)
+    if l and l:sub(1, #longest) == longest then h.click('onCmdPick_' .. i, 'White'); break end
+  end
+  ok(h.env.dpState and true, 'tablet alive')
+  checkLayout(h, 'picker with commander ' .. longest)
+  for _, tab in ipairs({ 'precons', 'recent', 'feedback' }) do
+    h.click('onTab_' .. tab, 'White')
+    local r = h.find('/recent')
+    if r then h.respond(r, 200, { ok = true, recent = {} }) end
+    checkLayout(h, tab .. ' tab')
+  end
+end)
+
 -- ------------------------------------------------------------------ run
 
 local passed, failed = 0, 0

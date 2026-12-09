@@ -18,8 +18,8 @@ end
 function dpLog() return logHistory end
 local IMPORTER_URL = 'https://importer.rikrassen.com/build'
 -- Wizards' Commander Brackets chart (1532x1016), drawn on the tablet's underside.
--- Same Steam Cloud upload other tables use; swap for our own upload before release.
-local BRACKET_CHART_URL = 'https://steamusercontent-a.akamaihd.net/ugc/14772490545172457986/A56AD7DD078A661D2438AA438B4289F975D8B66D/'
+-- Our own Steam Cloud upload (TTS Modding > Cloud Manager).
+local BRACKET_CHART_URL = 'https://steamusercontent-a.akamaihd.net/ugc/16965555169190118776/A56AD7DD078A661D2438AA438B4289F975D8B66D/'
 -- The importer server checks this to decide which response format to send.
 local IMPORTER_CLIENT_VERSION = 'v0.11.0'
 
@@ -1080,9 +1080,9 @@ local function renderFilters()
   local x0 = -3.75
   if filters.commander then
     label('Commander', -4.55, z, 0.17, C.dim)
-    button('onOpenCommander', trunc(filters.commander, 46), -1.25, z, 4.9, 0.5, 0.18,
+    button('onOpenCommander', trunc(filters.commander, 44), -1.35, z, 4.7, 0.5, 0.18,
       { on = true, tooltip = 'Only ' .. filters.commander .. ' decks.\nClick to pick another commander.' })
-    button('onClearCommander', 'X', 1.55, z, 0.5, 0.5, 0.2, { tooltip = 'Back to choosing by colors' })
+    button('onClearCommander', 'X', 1.3, z, 0.5, 0.5, 0.2, { tooltip = 'Back to choosing by colors' })
   else
     label('Colors', -4.7, z, 0.19, C.dim)
     for i, c in ipairs({ 'W', 'U', 'B', 'R', 'G', 'C' }) do
@@ -1098,9 +1098,9 @@ local function renderFilters()
       includes = 'Decks that contain every selected color (and maybe more).\nClick to change.',
       within = 'Decks that use only the selected colors (colorless fits too).\nClick to change.',
     }
-    button('onColorMode', modeText[filters.mode], 0.35, z, 1.9, 0.5, 0.19, { tooltip = modeTip[filters.mode] })
+    button('onColorMode', modeText[filters.mode], 0.6, z, 1.7, 0.5, 0.18, { tooltip = modeTip[filters.mode] })
   end
-  button('onExclude', (filters.exclude and '[x]' or '[  ]') .. ' Exclude recent', 2.75, z, 2.5, 0.5, 0.19,
+  button('onExclude', (filters.exclude and '[x]' or '[  ]') .. ' Exclude recent', 2.8, z, 2.3, 0.5, 0.19,
     { on = filters.exclude, tooltip = 'Skip the last ' .. EXCLUDE_RECENT_N .. ' decks you spawned' })
   button('onResetFilters', 'Reset', 4.6, z, 0.9, 0.5, 0.19, { tooltip = 'Clear every filter' })
 
@@ -1111,9 +1111,9 @@ local function renderFilters()
       { on = filters.brackets[b], tooltip = 'Bracket ' .. b .. ': ' .. BRACKET_NAMES[b] })
   end
   button('onOpen_strategies', 'Strategy: ' .. filterSummary(filters.strategies, 'strategies'),
-    0.35, z, 2.6, 0.5, 0.19,
+    1.0, z, 2.5, 0.5, 0.19,
     { on = ui.chooser == 'strategies' or anySet(filters.strategies), tooltip = 'Pick strategies (matches any)' })
-  button('onOpen_vibes', 'Vibe: ' .. filterSummary(filters.vibes, 'vibes'), 3.1, z, 2.6, 0.5, 0.19,
+  button('onOpen_vibes', 'Vibe: ' .. filterSummary(filters.vibes, 'vibes'), 3.6, z, 2.5, 0.5, 0.19,
     { on = ui.chooser == 'vibes' or anySet(filters.vibes), tooltip = 'Pick vibes (matches any)' })
 end
 
