@@ -377,6 +377,9 @@ def data_version() -> str:
 
 
 OUT = ROOT / "dist" / "DeckPicker.json"
+# The Saved Objects thumbnail: TTS shows <name>.png beside <name>.json (256x256),
+# a question mark without one. Made from assets/thumbnail.svg by tools/thumbnail.swift.
+THUMBNAIL = ROOT / "assets" / "DeckPicker.png"
 
 SAVED_OBJECT_DIRS = [
     Path.home() / "Library/Tabletop Simulator/Saves/Saved Objects",          # macOS
@@ -460,11 +463,14 @@ def main() -> int:
     if args.install:
         target = next((d for d in SAVED_OBJECT_DIRS if d.parent.is_dir()), None)
         if target is None:
-            print("TTS Saves folder not found; copy dist/DeckPicker.json manually", file=sys.stderr)
+            print("TTS Saves folder not found; copy dist/DeckPicker.json (and assets/DeckPicker.png, "
+                  "renamed to sit beside it) manually", file=sys.stderr)
             return 1
         target.mkdir(exist_ok=True)
         shutil.copy2(OUT, target / "DeckPicker.json")
-        print(f"installed to {target / 'DeckPicker.json'}")
+        if THUMBNAIL.exists():
+            shutil.copy2(THUMBNAIL, target / "DeckPicker.png")
+        print(f"installed to {target / 'DeckPicker.json'}" + (" (+ thumbnail)" if THUMBNAIL.exists() else ""))
     return 0
 
 

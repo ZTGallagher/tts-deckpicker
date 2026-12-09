@@ -272,5 +272,13 @@ class EmbedAndBuild(unittest.TestCase):
         self.assertEqual(cells, {("G", 2): 2, ("", 5): 1})
 
 
+class Thumbnail(unittest.TestCase):
+    def test_png_256(self):
+        import struct
+        data = bo.THUMBNAIL.read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", "assets/DeckPicker.png isn't a PNG")
+        self.assertEqual(struct.unpack(">II", data[16:24]), (256, 256), "TTS thumbnails are 256x256")
+
+
 if __name__ == "__main__":
     unittest.main()

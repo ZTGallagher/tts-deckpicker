@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Saved Objects thumbnail. Rendered to assets/DeckPicker.png by tools/thumbnail.swift. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d4b66"/><stop offset="1" stop-color="#27303f"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="#1d232e"/>
+  <rect x="8" y="8" width="240" height="240" rx="26" fill="url(#bg)" stroke="#5a6680" stroke-width="3"/>
+  <!-- Five cards in the mana colors (W U B R G), fanned from a point below -->
+  <g transform="translate(128 196)" stroke="#11151c" stroke-width="3">
+    <rect transform="rotate(-36)" x="-27" y="-150" width="54" height="76" rx="6" fill="#f2ebc2"/>
+    <rect transform="rotate(-18)" x="-27" y="-150" width="54" height="76" rx="6" fill="#3373d9"/>
+    <rect transform="rotate(18)" x="-27" y="-150" width="54" height="76" rx="6" fill="#d94033"/>
+    <rect transform="rotate(36)" x="-27" y="-150" width="54" height="76" rx="6" fill="#2e994d"/>
+    <!-- The picked one: lifted out of the fan, gold edge -->
+    <rect x="-29" y="-172" width="58" height="82" rx="6" fill="#1f1a21" stroke="#f9d673" stroke-width="5"/>
+  </g>
+  <text x="128" y="222" text-anchor="middle" font-family="Futura" font-weight="bold"
+        font-size="29" letter-spacing="1.5" fill="#f2d98c">DECK PICKER</text>
+</svg>

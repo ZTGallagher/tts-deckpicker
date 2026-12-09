@@ -45,6 +45,12 @@ tasks:
     generates: [dist/DeckPicker.json]
     cmds: [python3 tools/build_object.py]
 
+  thumbnail:
+    desc: Re-render the Saved Objects thumbnail (assets/thumbnail.svg -> assets/DeckPicker.png; macOS)
+    sources: [assets/thumbnail.svg, tools/thumbnail.swift]
+    generates: [assets/DeckPicker.png]
+    cmds: [swift tools/thumbnail.swift assets/thumbnail.svg assets/DeckPicker.png]
+
   install:
     desc: Build and copy the tablet into TTS's Saved Objects
     cmds: [python3 tools/build_object.py --install]
