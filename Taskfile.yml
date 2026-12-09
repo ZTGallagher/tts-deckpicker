@@ -1,0 +1,262 @@
+# Deck Picker dev and ops tasks.  `task` (or `task --list`) shows them all.
+# Install Task: brew install go-task
+#
+# Pass extra arguments after `--`, e.g.  task data:averages -- --limit 20
+#                                         task cf:sql -- "SELECT COUNT(*) FROM feedback"
+version: "3"
+
+vars:
+  DB: deckpicker-feedback
+  WRANGLER: npx --no-install wrangler
+  STAMP:
+    sh: date -u +%Y%m%d-%H%M%S
+  # Prints `wrangler d1 execute --json` results as a plain table.
+  TABLE: >-
+    python3 -c 'import json,sys;
+    d=json.load(sys.stdin); rows=d[0]["results"] if d else [];
+    cols=list(rows[0]) if rows else [];
+    w=[max(len(str(c)),*(len(str(r[c])) for r in rows)) for c in cols];
+    print("  ".join(str(c).ljust(n) for c,n in zip(cols,w)));
+    [print("  ".join(str(r[c]).ljust(n) for c,n in zip(cols,w))) for r in rows];
+    print(f"({len(rows)} rows)")'
+
+tasks:
+  default:
+    desc: List the tasks
+    silent: true
+    cmds: [task --list]
+
+  setup:
+    desc: Install what the repo needs (worker npm packages) and check the tools
+    cmds:
+      - cmd: |
+          for t in python3 luajit node npm; do
+            command -v $t >/dev/null || { echo "missing: $t (brew install $t)"; exit 1; }
+          done
+          echo "python3, luajit, node and npm found"
+        silent: true
+      - npm --prefix worker ci
+
+  # ------------------------------------------------------------------ build
+
+  build:
+    desc: Build the tablet (dist/DeckPicker.json) from data/ and src/
+    sources: [src/deckpicker.lua, tools/build_object.py, data/*.json, dist/avg/index.json]
+    generates: [dist/DeckPicker.json]
+    cmds: [python3 tools/build_object.py]
+
+  install:
+    desc: Build and copy the tablet into TTS's Saved Objects
+    cmds: [python3 tools/build_object.py --install]
+
+  # ------------------------------------------------------------------ tests
+
+  test:
+    desc: Run every offline test (tablet, Python and data, service)
+    cmds:
+      - task: test:lua
+      - task: test:py
+      - task: test:worker
+
+  test:lua:
+    desc: Headless tablet tests (the built script under LuaJIT; no TTS needed)
+    deps: [build]
+    cmds: ["luajit tests/lua/run.lua {{.CLI_ARGS}}"]
+
+  test:py:
+    desc: Python unit tests and checks on the committed data
+    cmds: ["python3 -m unittest discover -s tests/python -t . {{.CLI_ARGS}}"]
+
+  test:worker:
+    desc: Service tests (in the Workers runtime) and type check
+    dir: worker
+    cmds:
+      - npm test
+      - npm run typecheck
+
+  test:tts:
+    desc: In-game checks (TTS must be running) - spawn a test tablet and a deck, sweep all 160 cells, search
+    cmds:
+      - python3 tools/tts.py cleanup
+      - defer: python3 tools/tts.py cleanup
+      - python3 tools/tts.py test-spawn
+      - python3 tools/tts.py sweep
+      # TTS's Lua handles accents differently from LuaJIT: check search in-game too.
+      - cmd: |
+          python3 tools/tts.py call dpClick '{"fn":"onTab_feedback","color":"White"}' >/dev/null
+          python3 tools/tts.py call dpFbSearch '{"q":"clavileno"}' | grep -q 'Clavileño' \
+            && echo "accent-insensitive search works in TTS" \
+            || { echo "FAIL: searching 'clavileno' doesn't find Clavileño inside TTS"; exit 1; }
+
+  # ------------------------------------------------------------------ health
+
+  health:
+    desc: Check the live service, the published files on GitHub and the importer
+    cmds: ["python3 tools/health.py {{.CLI_ARGS}}"]
+
+  health:all:
+    desc: health, plus Cloudflare's view (deploy, secrets, migrations, row counts, free-plan usage)
+    cmds: ["python3 tools/health.py --cloudflare {{.CLI_ARGS}}"]
+
+  # ------------------------------------------------------------------ data
+
+  data:discover:
+    desc: Re-harvest decks into data/decks.json (slow; network). Then `task build`
+    cmds: ["python3 runner/discover.py {{.CLI_ARGS}}"]
+
+  data:averages:
+    desc: Re-download EDHREC average decks into dist/avg (slow; network). Then `task build`
+    cmds: ["python3 runner/averages.py {{.CLI_ARGS}}"]
+
+  # ------------------------------------------------------------------ local service
+
+  dev:
+    desc: Run the service locally on http://127.0.0.1:8787 (local database, throwaway secrets)
+    dir: worker
+    cmds:
+      - cmd: |
+          [ -f .dev.vars ] || printf 'HASH_SALT=%s\nEXPORT_TOKEN=%s\nPAUSED=0\n' \
+            "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .dev.vars
+        silent: true
+      - "{{.WRANGLER}} d1 migrations apply {{.DB}} --local"
+      - "{{.WRANGLER}} dev --ip 127.0.0.1 --port 8787"
+
+  dev:reset:
+    desc: Wipe the local service's database (not the live one)
+    dir: worker
+    prompt: Delete the LOCAL database in worker/.wrangler? (the live one is untouched)
+    cmds: [rm -rf .wrangler/state/v3/d1]
+
+  # ------------------------------------------------------------------ Cloudflare (live)
+
+  cf:login:
+    desc: Log wrangler in to Cloudflare (opens a browser)
+    dir: worker
+    cmds: ["{{.WRANGLER}} login"]
+
+  cf:deploy:
+    desc: Test, then deploy the service and apply any new database migrations
+    dir: worker
+    cmds:
+      - npm test
+      - npm run typecheck
+      - "{{.WRANGLER}} d1 migrations apply {{.DB}} --remote"
+      - "{{.WRANGLER}} deploy"
+      - python3 ../tools/health.py
+
+  cf:migrate:
+    desc: Apply new database migrations to the live database
+    dir: worker
+    cmds: ["{{.WRANGLER}} d1 migrations apply {{.DB}} --remote"]
+
+  cf:logs:
+    desc: Stream the live service's logs (Ctrl-C to stop)
+    dir: worker
+    cmds: ["{{.WRANGLER}} tail --format pretty"]
+
+  cf:sql:
+    silent: true
+    desc: 'Run SQL on the live database: task cf:sql -- "SELECT ..."'
+    dir: worker
+    requires: { vars: [CLI_ARGS] }
+    cmds: ["{{.WRANGLER}} d1 execute {{.DB}} --remote --json --command {{.CLI_ARGS}} | {{.TABLE}}"]
+
+  cf:stats:
+    silent: true
+    desc: Ratings and spawns per day, last 14 days
+    dir: worker
+    cmds:
+      - >-
+        {{.WRANGLER}} d1 execute {{.DB}} --remote --command
+        "SELECT day, SUM(r) AS ratings, SUM(s) AS spawns FROM (
+           SELECT substr(created_at,1,10) AS day, 1 AS r, 0 AS s FROM feedback
+           UNION ALL SELECT substr(created_at,1,10), 0, 1 FROM spawns)
+         WHERE day >= date('now','-14 days') GROUP BY day ORDER BY day DESC" --json | {{.TABLE}}
+
+  cf:backup:
+    desc: Download the whole live database as SQL into backups/
+    dir: worker
+    cmds:
+      - mkdir -p ../backups
+      - "{{.WRANGLER}} d1 export {{.DB}} --remote --output ../backups/{{.DB}}-{{.STAMP}}.sql"
+      - echo "saved backups/{{.DB}}-{{.STAMP}}.sql"
+
+  cf:export:
+    desc: Download all ratings as JSON into backups/ (needs EXPORT_TOKEN in the environment)
+    requires: { vars: [EXPORT_TOKEN] }
+    cmds:
+      - mkdir -p backups
+      - >-
+        curl -fsS -H "Authorization: Bearer $EXPORT_TOKEN"
+        "$(python3 -c 'import sys; sys.path.insert(0,"tools"); import health; print(health.service_url())')/export?limit=5000"
+        -o backups/ratings-{{.STAMP}}.json
+      - echo "saved backups/ratings-{{.STAMP}}.json"
+
+  cf:pause:
+    desc: Turn ratings and spawn logging off (503) without deleting anything; tablets keep working
+    dir: worker
+    prompt: Pause the live service? Players can still spawn decks, but ratings and recent-deck memory stop.
+    cmds:
+      - "{{.WRANGLER}} deploy --var PAUSED:1"
+      - curl -fsS "$(python3 -c 'import sys; sys.path.insert(0,"../tools"); import health; print(health.service_url())')/health"; echo
+
+  cf:resume:
+    desc: Turn the service back on after cf:pause
+    dir: worker
+    cmds:
+      - "{{.WRANGLER}} deploy --var PAUSED:0"
+      - python3 ../tools/health.py
+
+  cf:rollback:
+    desc: Roll the live service back to its previous deploy
+    dir: worker
+    prompt: Roll the live service back to the previous version?
+    cmds: ["{{.WRANGLER}} rollback"]
+
+  cf:down:
+    desc: Delete the Worker (keeps the database). Prefer cf:pause - this also deletes its secrets
+    dir: worker
+    prompt: >-
+      Delete the live Worker? Its secrets go with it: a new HASH_SALT makes every past rater look new.
+      The database is kept. (cf:pause is the gentler off switch.)
+    cmds:
+      - task: cf:backup
+      - "{{.WRANGLER}} delete"
+
+  cf:up:
+    desc: Bring the service back after cf:down (deploys, migrates, creates any missing secrets)
+    dir: worker
+    cmds:
+      - "{{.WRANGLER}} d1 migrations apply {{.DB}} --remote"
+      - "{{.WRANGLER}} deploy"
+      - cmd: |
+          have=$({{.WRANGLER}} secret list --format=json 2>/dev/null)
+          echo "$have" | grep -q '"HASH_SALT"' || {
+            echo "creating a new HASH_SALT (past raters will look new)"
+            openssl rand -hex 32 | {{.WRANGLER}} secret put HASH_SALT
+          }
+          echo "$have" | grep -q '"EXPORT_TOKEN"' || {
+            echo "creating a new EXPORT_TOKEN - save this in your password manager:"
+            openssl rand -hex 32 | tee /dev/tty | {{.WRANGLER}} secret put EXPORT_TOKEN
+          }
+      - python3 ../tools/health.py
+
+  cf:destroy:
+    desc: Delete the Worker AND the database (backs up first). Everything is gone after this
+    dir: worker
+    prompt:
+      - Delete the live Worker AND the database with every rating? A backup is saved to backups/ first.
+      - Really? This cannot be undone on Cloudflare's side.
+    cmds:
+      - task: cf:backup
+      - "{{.WRANGLER}} delete"
+      - "{{.WRANGLER}} d1 delete {{.DB}} --skip-confirmation"
+      - echo "Gone. To start over - task cf:up after creating a new database (see worker/README.md)."
+
+  # ------------------------------------------------------------------ housekeeping
+
+  clean:
+    desc: Remove caches and build leftovers (keeps .cache/, the slow-to-refill HTTP cache)
+    cmds:
+      - find . -name __pycache__ -type d -prune -not -path './worker/node_modules/*' -exec rm -rf {} +
+      - rm -rf worker/.wrangler/tmp

@@ -58,6 +58,26 @@ beforeEach(async () => {
 });
 
 describe("routing", () => {
+  it("PAUSED=1 turns the public endpoints off and leaves health and export up", async () => {
+    const paused = { ...env, PAUSED: "1" } as unknown as Env;
+    const call = (path: string, init?: RequestInit) =>
+      worker.fetch(new Request(`https://w.test${path}`, init), paused);
+    for (const path of ["/feedback", "/spawn", "/recent"]) {
+      const r = await call(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect(r.status, path).toBe(503);
+      expect(r.headers.get("retry-after")).toBe("3600");
+    }
+    const h = await call("/health");
+    expect(await h.json()).toEqual({ ok: true, paused: true });
+    expect((await call("/export")).status).toBe(401);
+  });
+
+  it("health with ?db=1 also checks the database", async () => {
+    const r = await (exports as unknown as { default: Fetcher }).default.fetch("https://w.test/health?db=1");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, db: true });
+  });
+
   it("serves health through the real entrypoint", async () => {
     const r = await (exports as unknown as { default: Fetcher }).default.fetch("https://w.test/health");
     expect(r.status).toBe(200);

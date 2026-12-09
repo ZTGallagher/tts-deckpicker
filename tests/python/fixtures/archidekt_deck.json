@@ -1,0 +1,325 @@
+{
+ "id": 123456,
+ "name": "Rhys Elfball",
+ "edhBracket": 2,
+ "viewCount": 812,
+ "points": 3,
+ "updatedAt": "2026-10-02T10:20:30.000000Z",
+ "owner": {
+  "username": "example-user"
+ },
+ "deckTags": [
+  {
+   "name": "Elves"
+  },
+  {
+   "name": "Ramp"
+  },
+  {
+   "name": ""
+  }
+ ],
+ "categories": [
+  {
+   "name": "Commander",
+   "isPremier": true,
+   "includedInDeck": true
+  },
+  {
+   "name": "Main",
+   "isPremier": false,
+   "includedInDeck": true
+  },
+  {
+   "name": "Ramp",
+   "isPremier": false,
+   "includedInDeck": true
+  },
+  {
+   "name": "Maybeboard",
+   "isPremier": false,
+   "includedInDeck": false
+  },
+  {
+   "name": "Sideboard",
+   "isPremier": false,
+   "includedInDeck": true
+  },
+  {
+   "name": "Cut",
+   "isPremier": false,
+   "includedInDeck": false
+  }
+ ],
+ "cards": [
+  {
+   "quantity": 1,
+   "categories": [
+    "Commander"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Rhys the Redeemed",
+     "colorIdentity": [
+      "Green",
+      "White"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 34,
+   "categories": [
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Forest",
+     "colorIdentity": [],
+     "types": [
+      "Land"
+     ],
+     "superTypes": [
+      "Basic"
+     ],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Ramp",
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Llanowar Elves",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 3,
+   "categories": [
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Slime Against Humanity",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": "A deck can have any number of cards named Slime Against Humanity."
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Kessig Prowler // Sinuous Predator",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "transform",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Prepare // Fight",
+     "colorIdentity": [
+      "White",
+      "Green"
+     ],
+     "types": [
+      "Instant",
+      "Sorcery"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "aftermath",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Maybeboard"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Maybe Card",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Sideboard"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Side Card",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Cut"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "Excluded Card",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Maybeboard",
+    "Main"
+   ],
+   "deletedAt": null,
+   "card": {
+    "oracleCard": {
+     "name": "First Maybe Card",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  },
+  {
+   "quantity": 1,
+   "categories": [
+    "Main"
+   ],
+   "deletedAt": "2026-01-01T00:00:00Z",
+   "card": {
+    "oracleCard": {
+     "name": "Deleted Card",
+     "colorIdentity": [
+      "Green"
+     ],
+     "types": [
+      "Creature"
+     ],
+     "superTypes": [],
+     "legalities": {
+      "commander": "legal"
+     },
+     "layout": "normal",
+     "text": ""
+    }
+   }
+  }
+ ]
+}

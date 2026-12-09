@@ -9,6 +9,8 @@ import { ipKey, MAX_BODY_BYTES } from "./limits";
 
 export interface Env {
   DB: D1Database;
+  // "1" turns the public endpoints off (503) without deleting anything; see `task cf:pause`.
+  PAUSED?: string;
   // Secrets (wrangler secret put ...). Never in wrangler.toml.
   HASH_SALT: string;
   EXPORT_TOKEN: string;
@@ -296,6 +298,24 @@ async function postRecent(req: Request, env: Env): Promise<Response> {
   return json(200, { ok: true, recent });
 }
 
+// What `task cf:pause` turns off: the public endpoints. /export and /health stay up.
+const PAUSABLE = new Set(["/feedback", "/spawn", "/recent"]);
+
+// ---------- GET /health ----------
+// Liveness. With ?db=1 it also runs one trivial read, so tools/health.py can
+// tell "the Worker is up" apart from "and its database answers".
+async function getHealth(env: Env, url: URL): Promise<Response> {
+  const paused = env.PAUSED === "1" ? { paused: true } : {};
+  if (url.searchParams.get("db") !== "1") return json(200, { ok: true, ...paused });
+  try {
+    await env.DB.prepare("SELECT 1").first();
+    return json(200, { ok: true, db: true, ...paused });
+  } catch (err) {
+    console.error("health db", err instanceof Error ? err.message : String(err));
+    return json(503, { ok: false, db: false });
+  }
+}
+
 // ---------- GET /export ----------
 
 function parseTime(v: string | null, dflt: Date): Date | null {
@@ -382,6 +402,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     try {
+      if (env.PAUSED === "1" && PAUSABLE.has(url.pathname))
+        return fail(503, "paused", {}, { "retry-after": "3600" });
       switch (url.pathname) {
         case "/feedback":
           return req.method === "POST" ? await postFeedback(req, env) : fail(405, "method not allowed", {}, { allow: "POST" });
@@ -392,7 +414,7 @@ export default {
         case "/export":
           return req.method === "GET" ? await getExport(req, env, url) : fail(405, "method not allowed", {}, { allow: "GET" });
         case "/health":
-          return req.method === "GET" ? json(200, { ok: true }) : fail(405, "method not allowed", {}, { allow: "GET" });
+          return req.method === "GET" ? await getHealth(env, url) : fail(405, "method not allowed", {}, { allow: "GET" });
         default:
           return fail(404, "not found");
       }

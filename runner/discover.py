@@ -28,6 +28,7 @@ import json
 import re
 import sys
 import threading
+import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -383,6 +384,11 @@ def owner_tag_strategies(tags):
     return out
 
 
+def ascii_fold(s: str) -> str:
+    """'Clavileño' -> 'Clavileno', as EDHREC's slugs spell it."""
+    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+
+
 def archidekt_candidate(ident, b, result, deck, parsed, cmd, salt, use_spellbook, tier, now):
     commanders, cards = parsed["commanders"], parsed["cards"]
     names = [n for n, _ in commanders]
@@ -390,7 +396,7 @@ def archidekt_candidate(ident, b, result, deck, parsed, cmd, salt, use_spellbook
     exact = cmd and tuple(sorted(cmd["name"].split(" // "))) == tuple(sorted(names))
     # EDHREC slugs: lowercase, apostrophes dropped, partners sorted and joined.
     slug = cmd["slug"] if exact else "-".join(
-        re.sub(r"[^a-z0-9]+", "-", n.lower().replace("'", "")).strip("-") for n in sorted(names))
+        re.sub(r"[^a-z0-9]+", "-", ascii_fold(n).lower().replace("'", "")).strip("-") for n in sorted(names))
     tag_counts, total = edhrec_commander_tags(slug)
     edh, top_tags = strategies_from_tags(tag_counts, total)
     strategies = list(dict.fromkeys(owner + edh))[:3]

@@ -125,7 +125,7 @@ Players report how accurately a deck was tagged. The reports pile up somewhere c
   - **Strategy tags right?** yes · partly · no (or, deckless, **Bracket it played at** 1–5)
   - **Vibes:** each claimed vibe cycles ? / yes / no
   - **Optional note:** a TTS input, capped at 280 characters
-- Clicking a chosen option again clears it. Send needs at least one rating. It sends the deck ID (or commanders), the data version (build date + decks.json hash), the Steam ID (hashed by the service) and what the deck claimed (bracket, salt, strategies, vibes). Replies: thanks; 429 "already rated today"; 426 "tablet out of date".
+- Clicking a chosen option again clears it. Send needs at least one rating. It sends the deck ID (or commanders), the data version (a hash of the build's input files, e.g. `d0123456789`, so it changes only when the data does), the Steam ID (hashed by the service) and what the deck claimed (bracket, salt, strategies, vibes). Replies: thanks; 429 "already rated today"; 426 "tablet out of date".
 - About 30 minutes after a spawn, the spawner gets one private line pointing at the Feedback tab.
 - Until the service is deployed (`feedbackBase` empty) the tab still lists this tablet's memory and says ratings can't be sent.
 
@@ -178,7 +178,7 @@ Goal: fill `decks.json` with clean, well-tagged decks across the coverage grid, 
    - **Review notes** are for a human: two-card combos below bracket 4, land denial or extra turns in low brackets, a Spellbook tag that disagrees with the bracket.
    - **Titles:** crude words (swear filter), copies ("Copy of …", "(copy)") and titles that say nothing ("red", "Good", "test", "deck 2", a lone number or emoji) become "<Commander> (<Bracket name>)"; the original is kept in `original_name`.
 5. **Tag:** EDHREC tag counts (any tag on at least 12% of decks, up to 3) plus the owner's Archidekt tags for real decks. Vibes from taxonomy rules. Salt from EDHREC's top-100 salt list.
-6. **Select**, per cell, up to **15** decks: T1 one per commander → T2 one per commander → a second T1/T2 deck for a commander only with a different primary strategy → T3 (same order). Inside a pass: no review notes first, then the least used primary strategy, then most viewed. **Only to reach 6:** T4 real decks, then EDHREC filler, then (last resort, a handful of four-color cells where Archidekt has only two or three commanders) up to three decks of one commander.
+6. **Select**, per cell, up to **15** decks: T1 one per commander → T2 one per commander → a second T1/T2 deck for a commander only with a different primary strategy → T3 (same order). Inside a pass: no review notes first, then the least used primary strategy, then most viewed. **Only to reach 6:** T4 real decks. **Up to 15 (`--pad-to`):** EDHREC average-deck filler. Then (last resort, a handful of four-color cells where Archidekt has only two or three commanders) up to three decks of one commander.
 7. **Provenance** on every deck: `source_type`, `source` URL, `tier`; real decks also `author`, `views`, `likes`, `updated`, `age_days`, `theorycrafted`.
 8. **Report** (`reports/coverage.md`): thresholds and view distributions, grid with T1/T2/T3/filler per cell, floors per cell, filler cells, rejections, renamed titles, strategy and vibe spread, gaps.
 

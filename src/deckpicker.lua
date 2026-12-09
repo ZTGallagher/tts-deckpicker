@@ -1377,9 +1377,12 @@ local FOLD = { ['á'] = 'a', ['à'] = 'a', ['â'] = 'a', ['ä'] = 'a', ['ã'] = 
 local function normName(s)
   -- Accents fold ("Clavileño" ~ "clavileno"), apostrophes vanish ("Praetors'"),
   -- other punctuation splits words ("Ur-Dragon").
-  -- Per character, not per byte: TTS's MoonSharp sees "ñ" as one character.
+  -- TTS's MoonSharp sees "ñ" as one character, standard Lua as two bytes:
+  -- fold both ways so the same names match everywhere (and in tests).
   s = (s or ''):gsub('’', ''):gsub("'", '')
-  s = s:gsub('[^%a%d%s]', function(ch) return FOLD[ch] end)
+  -- (MoonSharp also counts "ñ" as a letter, so the second pass must visit
+  -- every character, not just non-letters.)
+  s = s:gsub('[\195][\128-\191]', function(ch) return FOLD[ch] end)
   s = s:gsub('.', function(ch) return FOLD[ch] end):lower()
   return (s:gsub('[^%w%s]', ' '):gsub('%s+', ' '):match('^%s*(.-)%s*$'))
 end

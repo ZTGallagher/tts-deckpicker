@@ -23,6 +23,7 @@ enabled = true
 #   wrangler secret put HASH_SALT
 #   wrangler secret put EXPORT_TOKEN
 [vars]
+PAUSED = "0"            # "1" = public endpoints answer 503; use `task cf:pause` / `task cf:resume`
 MIN_CLIENT_VERSION = "0.1.0"
 RL_IP_PER_HOUR = "30"
 RL_IP_PER_DAY = "200"

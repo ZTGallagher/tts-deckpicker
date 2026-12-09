@@ -9,7 +9,7 @@ from the TTS tablet (SPEC.md section 4) and exports them to the weekly review jo
 | `POST /spawn` | none (public) | tablet: log a spawned deck (recent decks) |
 | `POST /recent` | none (public) | tablet: list a player's recent spawns |
 | `GET /export` | `Authorization: Bearer <EXPORT_TOKEN>` | `runner/review_feedback.py` (GitHub Action) |
-| `GET /health` | none | uptime checks |
+| `GET /health` | none | uptime checks; `?db=1` also checks the database |
 
 Layout: `src/index.ts` (routing, rate limits, storage, export), `src/validate.ts`
 (strict schema), `src/vocab.generated.ts` (allowed strategies/vibes/brackets, generated
@@ -31,7 +31,16 @@ Optional local server: create `worker/.dev.vars` (git-ignored) with
 `HASH_SALT=...` and `EXPORT_TOKEN=...` (any values of 32+ characters), then
 `npx wrangler d1 migrations apply deckpicker-feedback --local` and `npm run dev`.
 
-## Deploy (you run these; nothing here has been deployed)
+## Deploy
+
+Live at `https://deckpicker-feedback.polysloth.workers.dev`. Day to day, use the Taskfile
+(`task cf:deploy`, `cf:pause`, `cf:logs`, ...; see the main README).
+
+`PAUSED = "1"` (what `task cf:pause` deploys) makes `/feedback`, `/spawn` and `/recent` answer
+503 with `retry-after`; `/health` reports `paused: true` and `/export` keeps working. Tablets
+fall back to their own memory, and spawning decks is unaffected.
+
+First-time setup:
 
 1. Log in: `npx wrangler login` (opens a browser; use the Cloudflare account that will also host R2).
 2. Create the database: `npx wrangler d1 create deckpicker-feedback`.

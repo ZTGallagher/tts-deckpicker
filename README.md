@@ -58,7 +58,8 @@ nothing else is left.
 On load the tablet also fetches `DATA_URL` and `PRECONS_URL` (see the top of `src/deckpicker.lua`).
 Whatever they return is merged over the built-in set: a deck with the same `id` replaces the
 built-in one, new ids are added. If they fail (e.g. the repo isn't public yet) the built-in set is
-used and the log says the URL was unavailable.
+used and the log says the URL was unavailable. (They aren't published yet, so today every load
+logs two "404" lines; `task health` and the tests don't depend on them.)
 
 The URLs must serve a JSON array with **one deck object per line**:
 
@@ -69,6 +70,45 @@ python3 tools/build_object.py --write-min   # writes dist/decks.min.json and dis
 TTS's `JSON.decode` takes minutes on a multi-megabyte string, so the tablet splits the download
 into lines and decodes a few decks per frame (the full 1,140-deck set loads in about 6 seconds
 without stalling the game).
+
+## Development
+
+Everyday commands live in `Taskfile.yml` ([Task](https://taskfile.dev), `brew install go-task`).
+`task` lists them all; the main ones:
+
+| Task | What it does |
+|---|---|
+| `task setup` | install the worker's npm packages, check python3 / luajit / node |
+| `task build` / `task install` | build the tablet / build and copy it into TTS's Saved Objects |
+| `task test` | every offline test: tablet (LuaJIT), Python + data, service |
+| `task test:tts` | in-game checks with TTS running: spawn, all 160 cells, accent search |
+| `task health` / `task health:all` | live checks; `:all` adds Cloudflare's view (needs `task cf:login`) |
+| `task dev` | the feedback service locally on :8787 |
+| `task cf:deploy` | test, migrate and deploy the service, then health-check it |
+| `task cf:logs` / `cf:stats` / `cf:sql -- "..."` | live logs, daily counts, ad-hoc SQL |
+| `task cf:backup` / `cf:export` | database as SQL / ratings as JSON, into `backups/` (git-ignored) |
+| `task cf:pause` / `cf:resume` | switch ratings and spawn logging off and on; nothing is deleted |
+| `task cf:rollback` | go back to the previous deploy |
+| `task cf:down` / `cf:up` / `cf:destroy` | delete the Worker / bring it back / delete Worker and database (all ask first and back up) |
+
+**Tests.**
+- `tests/lua/`: loads the built tablet (`dist/DeckPicker.json`) headless under LuaJIT with a fake TTS
+  (`tts_stub.lua`) and drives it through its buttons: every filter cell, every deck list,
+  spawning, averages, the Feedback tab against a fake service. A full passing run rewrites
+  `worker/test/fixtures/tablet-requests.json`, the exact request bodies the tablet sends; the
+  service's `contract.test.ts` checks them against its validator, so the two can't drift apart.
+- `tests/python/`: unit tests for the build and data pipeline, plus integrity checks on the
+  committed data (every cell filled, every list 100 cards, tags in the taxonomy, averages complete).
+  Offline: the network is blocked inside the tests.
+- `worker/test/`: the service in the real Workers runtime.
+
+TTS runs MoonSharp, not LuaJIT, so string handling can differ (accents did); `task test:tts`
+covers what the headless tests can't.
+
+**Cost.** On Cloudflare's free plan nothing can be billed: past the daily limits (100,000 Worker
+requests; D1 5M rows read, 100k written) requests just fail until the next day, and the tablet
+carries on without the service. `task health:all` shows the last 24 hours against those limits.
+`task cf:pause` is the off switch if something goes wrong.
 
 ### Testing against a running TTS
 

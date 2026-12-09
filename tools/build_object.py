@@ -193,7 +193,10 @@ def with_how_to_win(d: dict) -> dict:
 
 def trim_deck(d: dict) -> dict:
     d = with_how_to_win(d)
-    return {k: d[k] for k in DECK_FIELDS if d.get(k) not in (None, [], "", False)} | {"colors": d.get("colors", "")}
+    # Drop empty values, but keep 0 (0 == False in Python, so test identity).
+    def empty(v):
+        return v is None or v is False or (isinstance(v, (str, list)) and len(v) == 0)
+    return {k: d[k] for k in DECK_FIELDS if not empty(d.get(k))} | {"colors": d.get("colors", "")}
 
 
 def trim_precon(p: dict) -> dict:
@@ -231,9 +234,7 @@ def embedded_data(per_cell: int = 0) -> dict:
     data["decks"] = [packed(trim_deck(d)) for d in decks]
     data["precons"] = [packed(trim_precon(p)) for p in precons]
     # Sent with feedback so ratings can be tied to the data the player saw.
-    import hashlib, datetime
-    digest = hashlib.sha256(DECKS.read_bytes()).hexdigest()[:8] if DECKS.exists() else "none"
-    data["version"] = f"{datetime.date.today().isoformat()}+{digest}"
+    data["version"] = data_version()
     avg = _load(AVG_INDEX) if AVG_INDEX.exists() else None
     if isinstance(avg, dict):
         wanted = {" + ".join(sorted(d.get("commanders") or [])) for d in decks + precons}
@@ -251,7 +252,9 @@ def coverage(decks: list) -> dict:
 
 def lua_long_string(s: str) -> str:
     level = 1
-    while f"]{'=' * level}]" in s:
+    # The closing bracket must not appear inside, nor be completed by the text's
+    # own last characters ("x]=" + "]=]" would close one character early).
+    while f"]{'=' * level}]" in s or s.endswith("]" + "=" * level):
         level += 1
     eq = "=" * level
     return f"[{eq}[{s}]{eq}]"
@@ -272,6 +275,8 @@ def lua_literal(v) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, (int, float)):
+        if v != v or v in (float("inf"), float("-inf")):
+            raise ValueError(f"can't embed {v!r}: Lua has no literal for it")
         return repr(v)
     if isinstance(v, str):
         if "\n" in v and "\r" not in v:
@@ -296,7 +301,11 @@ def lua_literal(v) -> str:
         for k, x in v.items():
             if x is None:
                 continue
-            key = k if k.isidentifier() and k not in LUA_KEYWORDS else f"[{lua_literal(k)}]"
+            # Bare keys only for ASCII identifiers (standard Lua rejects "ñ=");
+            # the spaces keep "[ [=[...]=] ]" from reading as a long string.
+            bare = k.isascii() and k.isidentifier() and k not in LUA_KEYWORDS
+            lit = lua_literal(k)
+            key = k if bare else f"[ {lit} ]" if lit.startswith("[") else f"[{lit}]"
             parts.append(f"{key}={lua_literal(x)}")
         return "{" + ",".join(parts) + "}"
     raise TypeError(f"can't embed {type(v).__name__}")
@@ -317,6 +326,17 @@ def write_min(decks: list, path: Path):
     lines = (json.dumps(d, ensure_ascii=False, separators=(",", ":")) for d in decks)
     path.write_text("[\n" + ",\n".join(lines) + "\n]\n", encoding="utf-8")
     print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size / 1024:.0f} KB, {len(decks)} decks)")
+
+
+def data_version() -> str:
+    """A short hash of every input file: the same data always gives the same
+    version, so rebuilding without data changes leaves the object unchanged."""
+    import hashlib
+    h = hashlib.sha256()
+    for f in (DECKS, PRECONS, TAXONOMY, HOW_TO_WIN, AVG_INDEX):
+        h.update(f.name.encode())
+        h.update(f.read_bytes() if f.exists() else b"-")
+    return "d" + h.hexdigest()[:10]
 
 
 OUT = ROOT / "dist" / "DeckPicker.json"
