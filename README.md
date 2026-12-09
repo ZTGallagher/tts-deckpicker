@@ -120,6 +120,9 @@ python3 tools/tts.py call dpClick '{"fn":"onColor_W"}'   # press any button as t
 python3 tools/tts.py call dpLabels                   # every button label on the tablet
 python3 tools/tts.py sweep                           # all 32 identities x 5 brackets via the buttons
 python3 tools/tts.py cleanup                         # remove the test copy
+python3 tools/tts.py call dpForceFallback '{"on":true}'  # next spawns use the backup spawner (no importer)
+python3 tools/tts.py call dpSetCardsUrl '{"url":"http://127.0.0.1:8765/cards.txt"}'  # unpushed card table
+                                                     #   (serve it: cd dist && python3 -m http.server 8765)
 python3 tools/tts.py exec "return #getAllObjects()"  # run Lua in Global
 ```
 
@@ -129,4 +132,4 @@ test copy when it exists, otherwise your tablet (`--guid` to pick).
 
 ## Credits
 
-Deck spawning is done by rikrassen's MTG Deck Importer server. Card images are served by the `img.klrmngr.com` mirror of [Scryfall](https://scryfall.com) images. Card images © Wizards of the Coast. This is unofficial Fan Content, permitted under the Wizards of the Coast Fan Content Policy.
+Deck spawning is done by rikrassen's MTG Deck Importer server. When it is unavailable the tablet's backup spawner builds the deck itself, adapting the card-object code of [Card Importer](https://github.com/MrVokerr/tts-card-importer) (MIT, © 2026 Vokerr); its card table (`dist/cards.txt`) is built from [Scryfall](https://scryfall.com) bulk data. Card images are served by the `img.klrmngr.com` mirror of [Scryfall](https://scryfall.com) images. Card images © Wizards of the Coast. This is unofficial Fan Content, permitted under the Wizards of the Coast Fan Content Policy.

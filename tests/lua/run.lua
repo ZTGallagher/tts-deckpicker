@@ -248,14 +248,215 @@ test('spawn: a hot-seat player is not logged to the service', function()
   ok(#h.chat('Red') > 0, 'the hot-seat player still gets messages')
 end)
 
-test('spawn: importer failure is reported and the tablet recovers', function()
+-- ------------------------------------------------------------------ backup spawner
+
+local CARDS_TXT
+local function cardsText()
+  CARDS_TXT = CARDS_TXT or readFile('dist/cards.txt')
+  return CARDS_TXT
+end
+
+-- Answers the backup spawner's card-table download.
+local function serveCards(h)
+  local req = h.find('/dist/cards.txt')
+  ok(req, 'backup spawner fetches the card table')
+  h.respond(req, 200, cardsText())
+end
+
+-- Every card in a spawned pile (a Card, or a Deck's contained cards).
+local function pileCards(p)
+  local d = p.data
+  if d.Name == 'Card' then return { d } end
+  return d.ContainedObjects
+end
+
+-- Checks the structure of every card object; returns the number of cards.
+local function checkPile(p, what)
+  local d = p.data
+  ok(d, what .. ': spawned with spawnObjectData')
+  local cards = pileCards(p)
+  if d.Name == 'Deck' then
+    eq(#d.DeckIDs, #cards, what .. ': DeckIDs')
+    for i, c in ipairs(cards) do
+      eq(d.DeckIDs[i], c.CardID, what .. ': DeckIDs order')
+      local key = c.CardID / 100
+      ok(d.CustomDeck[key], what .. ': deck lists CustomDeck ' .. key)
+    end
+  end
+  for _, c in ipairs(cards) do
+    eq(c.Name, 'Card', what .. ': object type')
+    local key = c.CardID / 100
+    local cd = c.CustomDeck[key]
+    ok(cd, what .. ': card has its own CustomDeck')
+    eq(cd.NumWidth, 1, what .. ': 1x1 sheet')
+    eq(cd.NumHeight, 1, what .. ': 1x1 sheet')
+    ok(cd.FaceURL:match('^https://img%.klrmngr%.com/display/front/%x/%x/%x+%-%x+%-%x+%-%x+%-%x+%.webp$'),
+      what .. ': front image URL ' .. cd.FaceURL)
+    ok(not cd.FaceURL:find('scryfall', 1, true), what .. ': never Scryfall')
+    ok(cd.BackURL:find('^https://'), what .. ': card back')
+    if c.States then
+      local b = c.States[2]
+      ok(b, what .. ': back face is state 2')
+      local bcd = b.CustomDeck[b.CardID / 100]
+      ok(bcd and bcd.FaceURL:find('/display/back/', 1, true), what .. ': back face image')
+      ok(b.Nickname ~= c.Nickname, what .. ': back face has its own name (' .. c.Nickname .. ')')
+    end
+  end
+  return #cards
+end
+
+-- A backup spawn of the current deck; returns the spawned piles and the summary.
+local function backupPiles(h)
+  local piles = {}
+  for _, p in ipairs(h.spawned) do if p.data then piles[#piles + 1] = p end end
+  return piles, h.env.dpLastBackupSpawn()
+end
+
+test('backup: importer error spawns the deck itself, privately noted', function()
+  local h = tablet()
+  local d = findDeck(function(x) return x.bracket == 2 and #x.commanders == 1 end)
+  select(h, d.id)
+  h.click('onSpawnClicked', 'White')
+  h.respond(h.find('importer.rikrassen.com'), 500, '{"error":"server sad"}')
+  eq(#h.spawned, 0, 'nothing spawned before the card table arrives')
+  serveCards(h)
+  local piles, last = backupPiles(h)
+  ok(last, 'backup summary')
+  eq(#last.missing, 0, 'cards not found (' .. table.concat(last.missing, ', ') .. ')')
+  eq(last.cards, 100, 'cards incl. commander')
+  ok(#piles >= 2, 'deck and commander piles')
+  eq(checkPile(piles[1], 'deck'), 99, 'main deck')
+  eq(piles[1].rotation[3], 180, 'main deck face down')
+  eq(checkPile(piles[2], 'commander'), 1, 'commander pile')
+  eq(piles[2].data.Nickname, d.commanders[1], 'commander card name')
+  if piles[3] then checkPile(piles[3], 'tokens') end
+
+  local chat = table.concat(h.chat('White'), '\n')
+  has(chat, 'backup spawner', 'private note')
+  has(chat, 'server sad', 'the importer error is passed on')
+  has(chat, 'is ready', 'ready message')
+  eq(#h.chat('Red'), 0, 'messages to other players')
+  eq(#h.chat('all'), 0, 'messages to everyone')
+  ok(h.find('/spawn'), 'spawn logged like any other')
+  h.click('onSpawnClicked', 'White')
+  ok(h.find('importer.rikrassen.com'), 'the next spawn tries the importer again')
+end)
+
+test('backup: double-faced cards get their back face as a state; tokens spawn', function()
+  local h = tablet()
+  -- A deck with a transform/MDFC card and a token maker, by the card table.
+  local dfc, tok = {}, {}
+  for line in cardsText():gmatch('[^\n]+') do
+    local name, _, flags, tokens = line:match('^([^*#][^\t]*)\t(%x+)\t(%a*)\t([^\t]*)')
+    if name and flags == 'd' then dfc[name] = true end
+    if name and tokens ~= '' then tok[name] = true end
+  end
+  local d = findDeck(function(x)
+    local hasD, hasT = false, false
+    for n in x.list:gmatch('\n%d+ ([^\n]+)') do hasD = hasD or dfc[n]; hasT = hasT or tok[n] end
+    return hasD and hasT and #x.commanders == 1
+  end)
+  ok(d, 'a deck with a double-faced card and a token maker')
+  h.env.dpForceFallback({ on = true })
+  select(h, d.id)
+  h.click('onSpawnClicked', 'White')
+  eq(h.find('importer.rikrassen.com'), nil, 'forced: importer skipped')
+  serveCards(h)
+  local piles, last = backupPiles(h)
+  eq(last.cards, 100, 'cards')
+  eq(#piles, 3, 'deck, commander, tokens')
+  local states = 0
+  for i = 1, 2 do
+    for _, c in ipairs(pileCards(piles[i])) do if c.States then states = states + 1 end end
+  end
+  ok(states >= 1, 'a double-faced card has two states')
+  ok(checkPile(piles[3], 'tokens') >= 1, 'token pile')
+  eq(piles[3].rotation[3], 0, 'tokens face up')
+  has(table.concat(h.chat('White'), '\n'), 'forced for testing', 'reason')
+end)
+
+test('backup: no answer in time, or an empty answer, also falls back', function()
+  local h = tablet()
+  h.click('onSpawnClicked', 'White')
+  local imp = h.find('importer.rikrassen.com')
+  h.advance(39)
+  eq(h.find('/dist/cards.txt'), nil, 'still waiting for the importer')
+  h.advance(2)
+  serveCards(h)
+  local piles = backupPiles(h)
+  ok(#piles >= 2, 'backup piles after the timeout')
+  local n = #h.spawned
+  h.respond(imp, 200, '{"Name":"Deck"}')
+  eq(#h.spawned, n, 'a late importer answer is ignored')
+
+  local h2 = tablet()
+  h2.click('onSpawnClicked', 'White')
+  h2.respond(h2.find('importer.rikrassen.com'), 200, '{"error":"Card not found: X"}')
+  serveCards(h2)
+  local after = #backupPiles(h2)
+  ok(after >= 2, 'backup piles after an answer with no cards')
+  h2.advance(60)
+  eq(h2.find('/dist/cards.txt'), nil, 'no second backup run from the timeout')
+  eq(#backupPiles(h2), after, 'the timeout does nothing after an answer')
+end)
+
+test('backup: precons and EDHREC average decks', function()
+  local h = tablet()
+  h.env.dpForceFallback({ on = true })
+  local p = json.decode(readFile('data/precons.json')).decks[1]
+  local id = h.env.dpSelectId({ id = p.id })
+  ok(id, 'precon selected')
+  h.click('onSpawnClicked', 'White')
+  serveCards(h)
+  local _, last = backupPiles(h)
+  eq(#last.missing, 0, 'precon cards not found')
+  eq(last.cards, 100, 'precon cards')
+
+  local index = json.decode(readFile('dist/avg/index.json'))
+  local d = findDeck(function(x)
+    local names = {}
+    for i, n in ipairs(x.commanders or {}) do names[i] = n end
+    table.sort(names)
+    return index[table.concat(names, ' + ')] ~= nil
+  end)
+  select(h, d.id)
+  h.click('onOpenAverage', 'White')
+  h.click('onAvg_B_1', 'White')
+  local req = h.find('/avg/')
+  local slug = req.url:match('/avg/(.-)%.json$')
+  h.respond(req, 200, readFile('dist/avg/' .. slug .. '.json'))
+  local n = #h.spawned
+  h.click('onSpawnClicked', 'White')
+  eq(h.find('/dist/cards.txt'), nil, 'card table fetched once per session')
+  last = h.env.dpLastBackupSpawn()
+  has(last.deck, 'avg/' .. slug, 'average deck spawned')
+  eq(#last.missing, 0, 'average cards not found')
+  eq(last.cards, 100, 'average deck cards')
+  ok(#h.spawned > n, 'average piles spawned')
+end)
+
+test('backup: card table unreachable is reported and the tablet recovers', function()
   local h = tablet()
   h.click('onSpawnClicked', 'White')
   h.respond(h.find('importer.rikrassen.com'), 500, '{"error":"server sad"}')
-  has(table.concat(h.chat('White'), '\n'), 'server sad', 'error message')
+  h.respond(h.find('/dist/cards.txt'), 404, 'Not Found')
   eq(#h.spawned, 0, 'piles spawned')
+  has(table.concat(h.chat('White'), '\n'), 'both failed', 'error message')
   h.click('onSpawnClicked', 'White')
   ok(h.find('importer.rikrassen.com'), 'a second spawn is allowed after the failure')
+end)
+
+test('backup: list parsing handles pasted lists', function()
+  local h = tablet()
+  h.click('onSpawnClicked', 'White')   -- any spawn, to get the table loaded
+  h.respond(h.find('importer.rikrassen.com'), 500, '')
+  serveCards(h)
+  local b = h.env.dpBackupBuild({ list = 'Commander:\n1 Teysa Karlov\n\nDeck\n1x Sol Ring\n2 Swamp (DMU) 271\n'
+    .. '1 esika, god of the tree // the prismatic bridge\n1 Not A Real Card\n\nSideboard\n1 Plains\n' })
+  eq(b.count, 5, 'cards built')
+  eq(b.commanderCount, 1, 'commander')
+  eq(#b.missing, 1, 'missing cards')
+  eq(b.missing[1], 'Not A Real Card', 'missing name')
 end)
 
 test('recent decks survive save and load', function()
@@ -752,6 +953,22 @@ test('placement: no room asks the player to clear space, spawns nothing', functi
   eq(h.find('importer.rikrassen.com'), nil, 'importer not asked')
   has(h.messages[#h.messages].text, 'no free space', 'player told why')
   eq(#h.spawned, 0, 'nothing spawned')
+end)
+
+
+test('placement: the backup spawner avoids taken spots and claims its own', function()
+  local world = stub.world()
+  for _, x in ipairs({ -3.2, 0, 3.2 }) do world.piles[#world.piles + 1] = { x = x, z = -8 } end
+  local h = worldTablet(world)
+  h.env.dpForceFallback({ on = true })
+  h.click('onSpawnClicked', 'White')
+  serveCards(h)
+  local got = spawnedAt(h)
+  ok(#got >= 2, 'backup piles spawned')
+  for _, p in ipairs(got) do
+    for _, q in ipairs(world.piles) do ok(not near(p, q, 2), 'backup pile dropped on an earlier one') end
+  end
+  eq(#(world.globals.dpPileClaims or {}), #got, 'claims recorded for other tablets')
 end)
 
 -- ------------------------------------------------------------------ run

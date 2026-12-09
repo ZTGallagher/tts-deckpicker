@@ -211,7 +211,7 @@ function M.load(source, opts)
   local world = opts.world or M.world()
   h.world = world
   local function hand()
-    return { position = vec(0, 1, -20), forward = vec(0, 0, 1), right = vec(1, 0, 0) }
+    return { position = vec(0, 1, -20), rotation = vec(0, 0, 0), forward = vec(0, 0, 1), right = vec(1, 0, 0) }
   end
   local players = {
     White = { color = 'White', steam_id = '76561198000000001', steam_name = 'Tester', seated = true,
@@ -248,6 +248,7 @@ function M.load(source, opts)
   env.broadcastToAll = function(m) h.messages[#h.messages + 1] = { kind = 'broadcast', text = m, to = 'all' } end
   env.printToAll = function(m) h.messages[#h.messages + 1] = { kind = 'print', text = m, to = 'all' } end
   env.spawnObjectJSON = function(p) h.spawned[#h.spawned + 1] = p; return {} end
+  env.spawnObjectData = function(p) h.spawned[#h.spawned + 1] = p; return {} end
   -- Piles in world.piles ({x, z}) are hit by a downward box cast over them.
   env.Physics = { cast = function(p)
     local hits = {}

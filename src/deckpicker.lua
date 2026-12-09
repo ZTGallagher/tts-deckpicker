@@ -2150,6 +2150,9 @@ end
 
 local busy = false
 local NO_ROOM = 'Deck Picker: no free space in front of your seat. Move or delete some piles, then click Spawn again.'
+-- The importer request in flight (late answers after a timeout are ignored), and
+-- the test switch that skips the importer (dpForceFallback).
+local spawnState = { attempt = nil, force = false, timeout = 40 }
 
 local function splitLines(text)
   local lines = {}
@@ -2196,6 +2199,19 @@ function onSpawnClicked(_, color)
 
   busy = true
   printToColor('Deck Picker: building ' .. deck.name .. '...', color, Color.Yellow)
+  if spawnState.force then
+    fallbackSpawn(deck, color, hand, 'forced for testing')
+    return
+  end
+
+  -- No answer in time: the backup spawner takes over and a late answer is dropped.
+  local attempt = { done = false }
+  spawnState.attempt = attempt
+  Wait.time(function()
+    if attempt.done then return end
+    attempt.done = true
+    fallbackSpawn(deck, color, hand, 'no answer after ' .. spawnState.timeout .. ' s')
+  end, spawnState.timeout)
 
   WebRequest.custom(IMPORTER_URL, 'POST', true, JSON.encode(body), {
     Accept = 'application/x-ndjson',
@@ -2205,6 +2221,8 @@ function onSpawnClicked(_, color)
     ['X-Client'] = 'tts-deckpicker/' .. VERSION,
   }, function(req)
     if not req.is_done and req.error == nil then return end
+    if attempt.done then return end
+    attempt.done = true
     busy = false
     onImporterResponse(req, deck, color, hand)
   end)
@@ -2336,53 +2354,9 @@ function freePileSlots(hand, count, color)
   return first, false
 end
 
-function onImporterResponse(req, deck, color, hand)
-  if req.error ~= nil then
-    local msg = 'the importer server had a problem, try again later'
-    if req.text and req.text:find('"error"') then
-      local ok, data = pcall(JSON.decode, req.text)
-      if ok and data and data.error then msg = data.error end
-    end
-    broadcastToColor('Deck Picker: ' .. msg, color, Color.Red)
-    print('[DeckPicker] importer error for ' .. color .. ': ' .. tostring(req.error))
-    return
-  end
-
-  local issues, objects = {}, {}
-  for _, line in ipairs(splitLines(req.text or '')) do
-    if line:match('^{"error":') then
-      local ok, data = pcall(JSON.decode, line)
-      issues[#issues + 1] = ok and data.error or line
-    else
-      objects[#objects + 1] = line
-    end
-  end
-  -- Lay the piles out in a row (deck, commander, tokens, in the server's order).
-  local spawned = #objects
-  local slots, room = freePileSlots(hand, spawned, color)
-  if not room then
-    -- Space filled up while the importer worked (it was free a moment ago).
-    -- Drop the piles a little above the first row rather than not at all.
-    for i = 1, #slots do slots[i] = slots[i] + Vector(0, 2, 0) end
-    broadcastToColor('Deck Picker: your area filled up while the deck was being built, so it landed on '
-      .. 'earlier piles. Check that nothing merged.', color, Color.Yellow)
-  end
-  claimSpots(slots)
-  for i, line in ipairs(objects) do
-    local pos = slots[i]
-    spawnObjectJSON({ json = line, position = { pos.x, pos.y - 1, pos.z } })
-  end
-
-  print(string.format('[DeckPicker] spawned %d objects, %d issues%s', spawned, #issues,
-    #issues > 0 and (': ' .. table.concat(issues, ', ')) or ''))
-  if #issues > 0 then
-    broadcastToColor('Deck Picker: some cards had problems: ' .. table.concat(issues, ', '), color, Color.Red)
-  end
-  if spawned == 0 then
-    broadcastToColor('Deck Picker: nothing came back from the importer.', color, Color.Red)
-    return
-  end
-
+-- After any successful spawn (importer or backup): memory, service log, and the
+-- private ready message with the plan.
+local function finishSpawn(deck, color)
   if not deck.custom then
     recordRecent(color, deck)
     logSpawn(color, deck)
@@ -2402,6 +2376,333 @@ function onImporterResponse(req, deck, color, hand)
   if deck.backup and deck.backup ~= '' then
     printToColor('Backup plan: ' .. deck.backup, color, C.gold)
   end
+end
+
+-- Where a spawn's piles go (importer and backup spawner alike), claimed for
+-- other tablets. Room was checked before the deck was built; if the area
+-- filled up meanwhile, drop the piles a little above the first row.
+local function pilePositions(hand, count, color)
+  local slots, room = freePileSlots(hand, count, color)
+  if not room then
+    for i = 1, #slots do slots[i] = slots[i] + Vector(0, 2, 0) end
+    broadcastToColor('Deck Picker: your area filled up while the deck was being built, so it landed on '
+      .. 'earlier piles. Check that nothing merged.', color, Color.Yellow)
+  end
+  claimSpots(slots)
+  return slots
+end
+
+function onImporterResponse(req, deck, color, hand)
+  if req.error ~= nil then
+    local msg = tostring(req.error)
+    if req.text and req.text:find('"error"') then
+      local ok, data = pcall(JSON.decode, req.text)
+      if ok and data and data.error then msg = tostring(data.error) end
+    end
+    print('[DeckPicker] importer error for ' .. color .. ': ' .. tostring(req.error))
+    fallbackSpawn(deck, color, hand, 'importer error: ' .. msg)
+    return
+  end
+
+  local issues, objects = {}, {}
+  for _, line in ipairs(splitLines(req.text or '')) do
+    if line:match('^{"error":') then
+      local ok, data = pcall(JSON.decode, line)
+      issues[#issues + 1] = ok and data.error or line
+    else
+      objects[#objects + 1] = line
+    end
+  end
+  -- Lay the piles out in a row (deck, commander, tokens, in the server's order).
+  local spawned = #objects
+  local slots = pilePositions(hand, spawned, color)
+  for i, line in ipairs(objects) do
+    local pos = slots[i]
+    spawnObjectJSON({ json = line, position = { pos.x, pos.y - 1, pos.z } })
+  end
+
+  print(string.format('[DeckPicker] spawned %d objects, %d issues%s', spawned, #issues,
+    #issues > 0 and (': ' .. table.concat(issues, ', ')) or ''))
+  if spawned == 0 then
+    fallbackSpawn(deck, color, hand, 'the importer sent no cards'
+      .. (#issues > 0 and (' (' .. table.concat(issues, ', '):sub(1, 120) .. ')') or ''))
+    return
+  end
+  if #issues > 0 then
+    broadcastToColor('Deck Picker: some cards had problems: ' .. table.concat(issues, ', '), color, Color.Red)
+  end
+  finishSpawn(deck, color)
+end
+
+-- ---------------------------------------------------------------- Backup spawner
+
+-- When the importer fails, times out or sends nothing, the tablet builds the deck
+-- itself (SPEC §3). Each card is its own CustomDeck on a 1x1 sheet, with its image
+-- from the img.klrmngr.com mirror of Scryfall's images (never Scryfall itself);
+-- a double-faced card gets its back face as a second state; tokens go in a third
+-- pile. The card objects follow the MIT-licensed spawn code of Card Importer
+-- (github.com/MrVokerr/tts-card-importer, Copyright (c) 2026 Vokerr).
+--
+-- Card identity comes from dist/cards.txt (runner/cards.py): one line per card
+-- name in our lists, "name<TAB>scryfall id<TAB>flags<TAB>token ids[<TAB>back face]", fetched once
+-- per session and searched with plain string finds.
+local BACKUP = {
+  url = 'https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/dist/cards.txt',
+  image = 'https://img.klrmngr.com/display/',
+  -- Generic MTG card back, the one Card Importer uses.
+  back = 'https://steamusercontent-a.akamaihd.net/ugc/1647720103762682461/35EF6E87970E2A5D6581E7D96A99F8A575B7A15F/',
+  backKey = 1000,      -- CustomDeck key offset for back faces (state 2)
+  maxTokens = 40,
+  text = nil,          -- cards.txt once fetched
+  lower = nil,         -- the same, lowercased, for case-insensitive finds
+  waiting = nil,       -- callbacks while the fetch is in flight
+  last = nil,          -- summary of the last backup spawn (dpLastBackupSpawn)
+}
+
+-- Fetches cards.txt once; calls cb(true) or cb(false, reason).
+function BACKUP.load(cb)
+  if BACKUP.text then return cb(true) end
+  if BACKUP.waiting then BACKUP.waiting[#BACKUP.waiting + 1] = cb; return end
+  BACKUP.waiting = { cb }
+  WebRequest.get(BACKUP.url, function(req)
+    if not req.is_done and req.error == nil then return end
+    local waiting = BACKUP.waiting
+    BACKUP.waiting = nil
+    local text = req.text or ''
+    local okText = req.error == nil and not (req.response_code and req.response_code >= 400)
+      and text:find('^# Deck Picker card table') ~= nil
+    if okText then
+      BACKUP.text = '\n' .. text
+      BACKUP.lower = BACKUP.text:lower()
+    end
+    for _, f in ipairs(waiting) do
+      f(okText, okText and nil or ('card table: ' .. tostring(req.error or req.response_code or 'unreadable')))
+    end
+  end)
+end
+
+local function splitTabs(line)
+  local out = {}
+  for f in (line .. '\t'):gmatch('([^\t]*)\t') do out[#out + 1] = f end
+  return out
+end
+
+-- The fields of the table line starting with `key` .. TAB, or nil.
+function BACKUP.line(key)
+  local t = BACKUP.text
+  local needle = '\n' .. key .. '\t'
+  local a = t:find(needle, 1, true)
+  if not a then a = BACKUP.lower:find(needle:lower(), 1, true) end
+  if not a then return nil end
+  local e = t:find('\n', a + 1, true) or (#t + 1)
+  return splitTabs(t:sub(a + 1, e - 1))
+end
+
+local function uuid(hex)
+  return hex:sub(1, 8) .. '-' .. hex:sub(9, 12) .. '-' .. hex:sub(13, 16) .. '-' .. hex:sub(17, 20) .. '-' .. hex:sub(21)
+end
+
+-- A card by list name: { name, id, dfc, back = back face name, tokens = {hex ids} }, or nil.
+function BACKUP.card(name)
+  local f = BACKUP.line(name)
+  if not f then
+    -- Pasted lists may carry "(SET) 123" or foil marks after the name.
+    local bare = name:gsub('%s+%*%a%*$', ''):gsub('%s+%(%w+%)%s*%S*$', '')
+    if bare ~= name then f = BACKUP.line(bare) end
+    -- "Front // Back" written out where our lists have just the front.
+    if not f and bare:find(' // ', 1, true) then f = BACKUP.line(bare:match('^(.-) // ')) end
+  end
+  if not f or not f[2] or #f[2] ~= 32 then return nil end
+  local tokens = {}
+  for h in (f[4] or ''):gmatch('%x+') do tokens[#tokens + 1] = h end
+  return { name = f[1], id = uuid(f[2]), dfc = (f[3] or ''):find('d', 1, true) ~= nil, tokens = tokens,
+    back = f[5] ~= '' and f[5] or nil }
+end
+
+function BACKUP.token(hex)
+  local f = BACKUP.line('*' .. hex)
+  if not f then return nil end
+  return { name = f[2] or 'Token', id = uuid(hex), dfc = (f[3] or ''):find('d', 1, true) ~= nil }
+end
+
+-- "Commander / Deck" sections of an importer-format list.
+function BACKUP.parse(list)
+  local commanders, main, section = {}, {}, 'deck'
+  for raw in (list .. '\n'):gmatch('([^\n]*)\n') do
+    local line = raw:gsub('\r', ''):match('^%s*(.-)%s*$')
+    local head = line:lower():gsub(':$', '')
+    if head == 'commander' or head == 'commanders' then section = 'commander'
+    elseif head == 'deck' or head == 'main' or head == 'mainboard' then section = 'deck'
+    elseif head == 'sideboard' or head == 'maybeboard' or head == 'considering' then section = 'skip'
+    else
+      local qty, name = line:match('^(%d+)x?%s+(.+)$')
+      if qty and section ~= 'skip' then
+        local into = section == 'commander' and commanders or main
+        into[#into + 1] = { name = name, qty = tonumber(qty) }
+      end
+    end
+  end
+  return commanders, main
+end
+
+local function unitTransform()
+  return { posX = 0, posY = 0, posZ = 0, rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1 }
+end
+
+function BACKUP.imageUrl(id, side)
+  return BACKUP.image .. side .. '/' .. id:sub(1, 1) .. '/' .. id:sub(2, 2) .. '/' .. id .. '.webp'
+end
+
+-- One card's spawn data. `key` is its CustomDeck number (one 1x1 sheet per card).
+function BACKUP.cardData(card, key)
+  local front, back = card.name, card.name
+  local a, b = card.name:match('^(.-) // (.+)$')
+  if a then front, back = a, b end
+  back = card.back or back
+  local function face(k, url, nickname)
+    return {
+      Name = 'Card', Nickname = nickname, Transform = unitTransform(), CardID = k * 100,
+      CustomDeck = { [k] = { FaceURL = url, BackURL = BACKUP.back, NumWidth = 1, NumHeight = 1,
+        BackIsHidden = true, UniqueBack = false, Type = 0 } },
+    }
+  end
+  local data = face(key, BACKUP.imageUrl(card.id, 'front'), card.dfc and front or card.name)
+  if card.dfc then
+    data.States = { [2] = face(key + BACKUP.backKey, BACKUP.imageUrl(card.id, 'back'), back) }
+  end
+  return data
+end
+
+-- A pile from card data: the card itself when there is one, else a Deck.
+function BACKUP.pile(cards, nickname)
+  if #cards == 1 then return cards[1] end
+  local deck = { Name = 'Deck', Nickname = nickname, Transform = unitTransform(),
+    DeckIDs = {}, CustomDeck = {}, ContainedObjects = {} }
+  for i, c in ipairs(cards) do
+    deck.DeckIDs[i] = c.CardID
+    for k, v in pairs(c.CustomDeck) do deck.CustomDeck[k] = v end
+    deck.ContainedObjects[i] = c
+  end
+  return deck
+end
+
+-- Spawn data for a whole list: { deck=, commanders=, tokens=, missing = {names}, count = cards }.
+function BACKUP.build(list, deckName)
+  local commanders, main = BACKUP.parse(list)
+  local key, missing, count = 0, {}, 0
+  local tokenIds, tokenSeen = {}, {}
+  local function cardsFor(entries)
+    local out = {}
+    for _, e in ipairs(entries) do
+      local card = BACKUP.card(e.name)
+      if not card then
+        missing[#missing + 1] = e.name
+      else
+        key = key + 1
+        for _ = 1, e.qty do
+          out[#out + 1] = BACKUP.cardData(card, key)
+          count = count + 1
+        end
+        for _, t in ipairs(card.tokens) do
+          if not tokenSeen[t] then tokenSeen[t] = true; tokenIds[#tokenIds + 1] = t end
+        end
+      end
+    end
+    return out
+  end
+  local cmdCards = cardsFor(commanders)
+  local mainCards = cardsFor(main)
+  local tokenCards = {}
+  for i, hex in ipairs(tokenIds) do
+    if i > BACKUP.maxTokens then break end
+    local t = BACKUP.token(hex)
+    if t then
+      key = key + 1
+      tokenCards[#tokenCards + 1] = BACKUP.cardData(t, key)
+    end
+  end
+  return {
+    deck = #mainCards > 0 and BACKUP.pile(mainCards, deckName) or nil,
+    commanders = #cmdCards > 0 and BACKUP.pile(cmdCards, 'Commander') or nil,
+    tokens = #tokenCards > 0 and BACKUP.pile(tokenCards, 'Tokens') or nil,
+    missing = missing, count = count, mainCount = #mainCards, commanderCount = #cmdCards,
+    tokenCount = #tokenCards,
+  }
+end
+
+-- Builds and spawns `deck` without the importer, in the importer's pile spots.
+function fallbackSpawn(deck, color, hand, reason)
+  busy = true
+  print('[DeckPicker] backup spawner for ' .. color .. ': ' .. tostring(reason))
+  printToColor('Deck Picker: the deck importer is unavailable (' .. tostring(reason)
+    .. '), so the backup spawner is building this deck.', color, Color.Yellow)
+  BACKUP.load(function(ok, err)
+    if not ok then
+      busy = false
+      broadcastToColor('Deck Picker: could not spawn the deck: the importer and the backup spawner both failed ('
+        .. tostring(err) .. '). Try again in a minute.', color, Color.Red)
+      return
+    end
+    local list = deckList(deck)
+    local okBuild, built = pcall(BACKUP.build, list or '', deck.name)
+    if not okBuild or not built or built.count == 0 then
+      busy = false
+      log('[DeckPicker] backup spawner failed: ' .. tostring(built))
+      broadcastToColor('Deck Picker: the backup spawner could not build ' .. tostring(deck.name) .. '.', color, Color.Red)
+      return
+    end
+    -- Same row as the importer's piles: deck, commander(s), tokens.
+    local piles = {}
+    if built.deck then piles[#piles + 1] = { data = built.deck, faceDown = true } end
+    if built.commanders then piles[#piles + 1] = { data = built.commanders } end
+    if built.tokens then piles[#piles + 1] = { data = built.tokens } end
+    local slots = pilePositions(hand, #piles, color)
+    local yaw = (hand.rotation and hand.rotation.y or 0) + 180
+    for i, p in ipairs(piles) do
+      local pos = slots[i]
+      spawnObjectData({ data = p.data, position = { pos.x, pos.y - 1, pos.z },
+        rotation = { 0, yaw, p.faceDown and 180 or 0 } })
+    end
+    BACKUP.last = { deck = deck.id, reason = reason, cards = built.count, main = built.mainCount,
+      commanders = built.commanderCount, tokens = built.tokenCount, missing = built.missing, piles = #piles }
+    busy = false
+    printToColor('Deck Picker: built by the backup spawner (' .. built.count .. ' cards'
+      .. (built.tokenCount > 0 and (', ' .. built.tokenCount .. ' tokens') or '') .. ').', color, { 0.8, 0.8, 0.8 })
+    if #built.missing > 0 then
+      broadcastToColor('Deck Picker: the backup spawner could not find ' .. #built.missing .. ' card'
+        .. (#built.missing == 1 and '' or 's') .. ': ' .. table.concat(built.missing, ', '), color, Color.Red)
+    end
+    finishSpawn(deck, color)
+  end)
+end
+
+-- Test hooks (tools/tts.py call ...):
+--   dpForceFallback {on = true}       skip the importer: every spawn uses the backup spawner
+--                   {on = false, timeout = 0.5}   or: ask the importer but give up after 0.5 s
+--   dpSetCardsUrl {url = '...'}       read the card table from elsewhere (a local server)
+--   dpLastBackupSpawn                 what the last backup spawn built
+--   dpBackupBuild {list = '...'}     build a list without spawning (card table must be loaded)
+function dpForceFallback(params)
+  spawnState.force = not (params and params.on == false)
+  if params and tonumber(params.timeout) then spawnState.timeout = tonumber(params.timeout) end
+  return spawnState.force
+end
+
+function dpSetCardsUrl(params)
+  if params and params.url then BACKUP.url = params.url; BACKUP.text, BACKUP.lower = nil, nil end
+  return BACKUP.url
+end
+
+function dpLastBackupSpawn()
+  return BACKUP.last
+end
+
+-- Builds (without spawning) a list with the loaded card table: counts and missing names.
+function dpBackupBuild(params)
+  if not BACKUP.text then return nil end
+  local b = BACKUP.build(params.list or '', 'test')
+  return { count = b.count, main = b.mainCount, commanderCount = b.commanderCount,
+    tokens = b.tokenCount, missing = b.missing }
 end
 
 -- ---------------------------------------------------------------- Loading
