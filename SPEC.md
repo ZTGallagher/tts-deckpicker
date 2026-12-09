@@ -23,20 +23,28 @@ Status: **pre-discovery**. This doc captures decisions so far; open questions ar
 - **☐ Exclude recently played** (checkbox).
 
 ### Result card
-Commander art, deck name, colors, bracket, tags, and the one-line "how to win."
+Commander, deck name, colors, bracket and tags. The how-to-win line is not on the card (everyone can see the card); it goes privately to the spawner.
 Buttons **⟳ Reroll** and **◀ ▶** step through the matches.
+
+### Average button
+When the shown deck's commander has EDHREC average decks, an **Average** button sits beside ▶. It opens a chooser:
+- **Bracket row:** All brackets, then each bracket with at least 30 decks behind it (the one matching a single selected bracket filter is highlighted).
+- **Theme row:** the commander's top 3 EDHREC themes (all brackets), e.g. Aristocrats (2,996), Tokens (1,430).
+
+Picking one fetches that commander's file (`dist/avg/<slug>.json`, written by `runner/averages.py`, about 13 KB), shows it on the card as "EDHREC average: <choice>", and Spawn works as usual. Files are fetched only on demand and cached for the session; the embedded index (which commanders have which lists) means drawing the chooser needs no fetch. Average decks spawned this way show up in Recent and reopen from there. The private message says it's an average list, not one tuned deck.
+
+Average decks are **not** in the random pool, except to pad a color × bracket cell that has fewer than 15 real decks (`discover.py --pad-to`).
 
 ### Action bar (bottom)
 ```
-[ Copy link ]  [ Send to importer ]  [        SPAWN DECK        ]
-   small gray        small gray             big green
+[      Copy link      ]  [        SPAWN DECK        ]
+       small gray                 big green
 ```
 - **Spawn deck:** sends our snapshotted list to rikrassen's importer server (see §3). The deck appears in front of the player who pressed it, with commander(s) and tokens.
 - **Copy link:** prints the source URL (Moxfield/Archidekt) to that player only.
-- **Send to importer:** writes the decklist to the player's notebook tab, so any importer on the table can use it.
 
 ### Private messages
-On spawn, the player who pressed the button gets a private message (`broadcastToColor` / `printToColor`) that nobody else sees:
+On spawn, the player who pressed the button gets private on-screen messages (`broadcastToColor`, which also lands in their chat log; nothing is printed twice) that nobody else sees:
 > **Teysa Karlov: Aristocrats.** Sacrifice tokens for value, double every death trigger, and drain the table out with Blood Artist effects.
 
 ### Memory
@@ -97,7 +105,6 @@ The other importer on your table is **Card Importer 6.6**, the maintained fork o
 ### Our approach: spawn through rikrassen's server, keep a self-built fallback
 1. **v1 spawning: call `importer.rikrassen.com/build` directly** with `data` set to our **snapshotted decklist** (not the source URL), so a deck that gets edited or deleted upstream still spawns exactly as curated. We send an extra header (`X-Client: tts-deckpicker/x.y`) so the author can identify our traffic. **We host nothing and write no image or DFC code.**
    - Before the Workshop release: open an issue on `nikklassen/tts-mtg-deck-importer` saying what we're building and asking whether the traffic is OK. The same courtesy goes to `klrmngr` for the image CDN.
-   - The **Send to importer** button is still useful: it puts the decklist in the player's notebook so they can import it with whichever importer they like.
 2. **Fallback: spawn it ourselves.** If the server is down or the author asks us not to use it, the runner already resolves every card to a Scryfall UUID. The tablet then builds `spawnObjectData` decks (one `CustomDeck` per card, 1×1 sheets) with `img.klrmngr.com` URLs, adapting the MIT-licensed spawn, DFC and token code from the Vokerr fork, with attribution.
 3. **Last resort: our own image mirror.** If Kai disappears or gets blocked, the runner downloads only the cards our decks use (an estimated 10–15k printings, about 1–1.5 GB as JPEG) from Scryfall with our own User-Agent and uploads them to **Cloudflare R2**. R2 is a storage bucket: the runner uploads with an API key kept in GitHub Secrets, and TTS loads the files over plain HTTPS from a public URL. The free tier is 10 GB with free egress. Vokerr's `R2/MIRROR.md` documents this setup.
 
@@ -110,14 +117,17 @@ The other importer on your table is **Card Importer 6.6**, the maintained fork o
 Players report how accurately a deck was tagged. The reports pile up somewhere central, and a scheduled agent proposes tag corrections **as PRs for a human to merge**. Nothing changes `decks.json` automatically.
 
 ### In-game
-- Each entry on the **Recent** tab, and a "Rate this deck" button that appears about 20 minutes after a spawn, open a short form on the tablet:
+- A fourth tab, **Feedback**, opens on the decks the player recently spawned: this tablet's memory merged with the service's (`POST /recent`), so the list survives the tablet being deleted and re-spawned. Each spawn is logged with `POST /spawn` (Steam players only).
+- **Other deck...** searches commanders in the deck data (typo-tolerant: prefix, word starts, substring, letters in order; accents fold). The player then picks one of that commander's decks, or "not sure / not listed", which rates the commander itself (deckless feedback, with the bracket it played at).
+- The form, on the tablet:
   - **Power vs. bracket:** weaker · about right · stronger
-  - **Salt:** 1–5 (how much the table hated it)
-  - **Vibe tags:** a ✓ or ✗ on each tag the deck claims (e.g. "chill ✗")
-  - **Strategy accurate?** yes · partly · no
-  - **Context:** did you win? (yes / no / skip) · pod size · your own experience with the deck (first time / played before)
-  - **Optional note:** a free-text field (TTS input), capped at about 280 characters
-- The form submits with `WebRequest.post` and includes the deck ID, deck data version, Steam ID (hashed server-side) and the other players' bracket picks if known. The player gets a private "thanks" message.
+  - **Salt:** 1–5
+  - **Strategy tags right?** yes · partly · no (or, deckless, **Bracket it played at** 1–5)
+  - **Vibes:** each claimed vibe cycles ? / yes / no
+  - **Optional note:** a TTS input, capped at 280 characters
+- Clicking a chosen option again clears it. Send needs at least one rating. It sends the deck ID (or commanders), the data version (build date + decks.json hash), the Steam ID (hashed by the service) and what the deck claimed (bracket, salt, strategies, vibes). Replies: thanks; 429 "already rated today"; 426 "tablet out of date".
+- About 30 minutes after a spawn, the spawner gets one private line pointing at the Feedback tab.
+- Until the service is deployed (`feedbackBase` empty) the tab still lists this tablet's memory and says ratings can't be sent.
 
 ### Backend
 - A **Cloudflare Worker + D1 (SQLite)** stores the feedback, on the same free Cloudflare account as R2. No secrets ship in the Lua, because the Worker is just a public endpoint.
@@ -139,27 +149,54 @@ Players report how accurately a deck was tagged. The reports pile up somewhere c
 
 ## 5. Discovery phase
 
-Goal: fill `decks.json` with clean, well-tagged decks across the coverage grid.
+Goal: fill `decks.json` with clean, well-tagged decks across the coverage grid, **mostly real player decks that are recently updated and popular**. Run with `python3 runner/discover.py`, which writes `data/candidates.json`, `data/decks.json` and `reports/coverage.md`. Every HTTP answer is cached under `.cache/` (Archidekt searches 7 days, deck lists 30 days, EDHREC 7 days), so a re-run inside that window takes seconds; a cold run takes a few hours because Archidekt's search is slow to rate.
 
-1. **Taxonomy:** collect strategy and theme tags from EDHREC theme pages and Moxfield/Archidekt tags, then collapse them into about 20 strategies and about 8 vibes.
-2. **Candidate harvest:**
-   - EDHREC commander pages and average decks (by color identity and theme).
-   - Archidekt API (public, includes bracket).
-   - Moxfield (no public API and behind Cloudflare, so collect manually or semi-manually).
-3. **Bracket assignment:** start from the self-reported bracket. Then sanity-check it against Game Changers count, fast mana, tutors and infinite combos, and flag mismatches for a human to review.
-4. **How-to-win lines:** draft one per deck, then review.
-5. **Precons:** take the full list from Scryfall (`set_type:commander`) and generate its decklists automatically.
-6. Report gaps in the coverage grid, then fill them.
+### What the sources offer (probed Dec 2026)
+| Source | What we get | Notes |
+|---|---|---|
+| Archidekt `archidekt.com/api/decks/v3/` | **The main source.** Public decks searchable by exact color identity (`colors=U,G`, letter codes; `C` = colorless) and the owner's declared bracket (`edhBracket`), ordered by `-viewCount` (or `-updatedAt`, `-createdAt`). 60 per page (`pageSize` is ignored), `count` capped at 1000. Results carry views and `updatedAt`; full lists (`/api/decks/<id>/`) add `points` (likes), owner tags and categories. | Undocumented but public; no key. **Color names are broken**: `colors=Blue` returns U+B decks, `Green` R+G, `Colorless` red decks; only letter codes are exact. No date filter. The search answers 429 (`Retry-After: 60`) after about ten requests a minute, so `net.py` paces it at one per 7 s; deck lists are fine at 0.6 s. |
+| EDHREC `json.edhrec.com/pages/...` | Commanders per color identity ranked by deck count; **an average deck per commander *per bracket*** with theme tag counts; 426 theme tags; top-100 salt cards | No API key needed. Average decks are now **last-resort filler**. Individual user-deck pages return 403. |
+| Commander Spellbook `backend.commanderspellbook.com/estimate-bracket` | A bracket tag (Exhibition/Core/Oddball/Powerful/Spicy/Ruthless), flags per card, relevant combos | ~30 s per deck and refuses parallel callers, so it is **not called** (`--spellbook-budget 0`). `runner/bracket_local.py` runs the same rules (ported from their MIT backend) over their public combo export; on 549 decks the API did answer, the local tag matched 98%. |
+| Moxfield | — | **Not used.** No documented public API and no API-key program. `api2.moxfield.com/robots.txt` is `Disallow: /` for every agent, `moxfield.com/robots.txt` disallows `/search/*`, and the API answers an honestly identified client with a Cloudflare 403 challenge (so does the terms page). Getting in would take browser automation or spoofing, which we don't do. Revisit only if Moxfield offers sanctioned access. |
 
----
+### Pipeline
+1. **Taxonomy** (`data/taxonomy.json`): 26 strategies mapped from EDHREC theme tags (creature-type tags become "tribal"); 9 vibes with explicit rules; salt levels 1–5.
+2. **Real decks (Archidekt), per cell** (color identity × declared bracket, 160 cells): read the cell's most viewed decks, 60 per page, until views drop under 100 (cells of up to 300 decks are read to the end), 120 recent solid decks are in hand, or 8 pages. Give each search result a **tier** from its views and last update:
+
+   | Tier | Updated within | Views at least |
+   |---|---|---|
+   | T1 | 6 months | the cell's *recent floor* |
+   | T2 | 12 months | the cell's *recent floor* |
+   | T3 | 24 months | the cell's *T3 floor* |
+   | T4 | 24 months | 60; only to reach a cell's minimum of 6 |
+
+   *Recent floor* = views of the deck at the top 10% of that cell (at least its top 25 decks qualify), clamped to 60–300. *T3 floor* = views at the top 3% (at least the top 8), clamped to 300–2000. Big cells hit the absolute caps; niche cells (four-color bracket 1) get a lower floor but must still be near the top of their own cell. Values come from the observed distributions; the report prints them. Then fetch full lists best tier first, most viewed first, until the cell has 20 distinct commanders that pass every check (at most 60 lists per cell; a likely third deck of the same commander, judged by its featured art, is skipped). T4 lists are read only for cells that T1–T3 leave under 9 commanders. A deck whose real identity differs from the search cell goes to its own cell.
+3. **Filler (EDHREC average decks):** for the top 15 commanders per identity (then up to 40 for cells still short), each bracket with at least 30 sample decks. `source_type` stays `edhrec-average`, `tier` is `filler`.
+4. **Check:** every candidate goes through Spellbook's bracket rules, computed locally.
+   - **Hard flags** block selection: not 100 cards, banned cards, the official Game Changer limits (none in brackets 1–2, at most 3 in bracket 3).
+   - **Real decks also get** (runner/archidekt.py): only mainboard + commander categories count; singleton; legal in Commander; inside the commanders' color identity; 24–50 lands; declared bracket two or more below Spellbook's tag; two-card combos in brackets 1–2; "bracket 4–5" decks Spellbook rates Exhibition/Core.
+   - **Review notes** are for a human: two-card combos below bracket 4, land denial or extra turns in low brackets, a Spellbook tag that disagrees with the bracket.
+   - **Titles:** crude words (swear filter), copies ("Copy of …", "(copy)") and titles that say nothing ("red", "Good", "test", "deck 2", a lone number or emoji) become "<Commander> (<Bracket name>)"; the original is kept in `original_name`.
+5. **Tag:** EDHREC tag counts (any tag on at least 12% of decks, up to 3) plus the owner's Archidekt tags for real decks. Vibes from taxonomy rules. Salt from EDHREC's top-100 salt list.
+6. **Select**, per cell, up to **15** decks: T1 one per commander → T2 one per commander → a second T1/T2 deck for a commander only with a different primary strategy → T3 (same order). Inside a pass: no review notes first, then the least used primary strategy, then most viewed. **Only to reach 6:** T4 real decks, then EDHREC filler, then (last resort, a handful of four-color cells where Archidekt has only two or three commanders) up to three decks of one commander.
+7. **Provenance** on every deck: `source_type`, `source` URL, `tier`; real decks also `author`, `views`, `likes`, `updated`, `age_days`, `theorycrafted`.
+8. **Report** (`reports/coverage.md`): thresholds and view distributions, grid with T1/T2/T3/filler per cell, floors per cell, filler cells, rejections, renamed titles, strategy and vibe spread, gaps.
+
+### Still to do
+- **Human review** of selected real decks (owner tags drive part of their strategies, so these are noisier than EDHREC's) and of everything with review notes.
+- **How-to-win lines:** drafted for every deck and precon (`data/how_to_win.json`; Bracket 1 decks get a playful line plus a goofy "Backup plan"); a human review pass is still to do.
+- **Average files hosting:** `dist/avg/` is served from the repo's raw URL once pushed. Refresh it with `runner/averages.py` (about 10k EDHREC requests, a few hours). If repo growth becomes a problem, publish it to a separate force-pushed branch instead.
+- **Precons:** in `data/precons.json` (Precons tab), not in the random pool.
+- **Average mana value** from Scryfall bulk data for the "fast" and "slow & grindy" vibes (currently from Spellbook's card data).
 
 ## 6. Repo layout (planned)
 ```
 src/          Lua: tablet UI, filtering, spawner, memory  (bundled into the saved object)
 ui/           TTS XML UI
-data/         decks.json, taxonomy.json, precons.json
-runner/       harvest + snapshot + image sync scripts
-feedback/     Cloudflare Worker + D1 schema, weekly review job
+data/         taxonomy.json, candidates.json, decks.json (precons.json later)
+reports/      coverage.md from each discovery run
+runner/       discover.py (harvest + checks + selection), net.py (cached, rate-limited HTTP)
+worker/       Cloudflare Worker + D1 schema for feedback (review job: runner/)
 dist/         built saved-object JSON + decks.min.json
 .github/      scheduled workflow
 ```

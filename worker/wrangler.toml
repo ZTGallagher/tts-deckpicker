@@ -1,0 +1,35 @@
+# Deck Picker feedback Worker. Placeholders only: fill in after `wrangler d1 create`.
+name = "deckpicker-feedback"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# account_id = "<YOUR_CLOUDFLARE_ACCOUNT_ID>"   # optional; wrangler asks if you have several accounts
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deckpicker-feedback"
+database_id = "00000000-0000-0000-0000-000000000000"   # <REPLACE with id printed by `wrangler d1 create`>
+migrations_dir = "migrations"
+
+# Daily cleanup of old rate-limit windows and 180-day-old spawns (feedback itself is never deleted).
+[triggers]
+crons = ["17 4 * * *"]
+
+[observability]
+enabled = true
+
+# Tunables. Secrets (HASH_SALT, EXPORT_TOKEN) are NOT set here:
+#   wrangler secret put HASH_SALT
+#   wrangler secret put EXPORT_TOKEN
+[vars]
+MIN_CLIENT_VERSION = "0.1.0"
+RL_IP_PER_HOUR = "30"
+RL_IP_PER_DAY = "200"
+RL_RATER_PER_HOUR = "20"
+RL_RATER_PER_DAY = "100"
+RL_GLOBAL_PER_DAY = "20000"
+MAX_REVISIONS_PER_DAY = "3"
+MAX_RATERS_PER_IP_DECK_DAY = "6"
+RL_SPAWN_IP_PER_HOUR = "120"
+RL_SPAWN_RATER_PER_HOUR = "60"
+RL_RECENT_IP_PER_HOUR = "240"

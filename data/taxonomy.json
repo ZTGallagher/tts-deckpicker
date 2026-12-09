@@ -1,0 +1,411 @@
+{
+  "_about": "Strategies and vibes shown on the tablet. Strategies map from EDHREC theme tags (https://edhrec.com/tags). Vibes are derived by runner/tagging.py rules, then reviewed by a human. Edit by PR.",
+  "brackets": {
+    "1": {
+      "name": "Exhibition",
+      "edhrec_slug": "exhibition"
+    },
+    "2": {
+      "name": "Core",
+      "edhrec_slug": "core"
+    },
+    "3": {
+      "name": "Upgraded",
+      "edhrec_slug": "upgraded"
+    },
+    "4": {
+      "name": "Optimized",
+      "edhrec_slug": "optimized"
+    },
+    "5": {
+      "name": "cEDH",
+      "edhrec_slug": "cedh"
+    }
+  },
+  "strategies": {
+    "tokens": {
+      "label": "Tokens / Go-wide",
+      "edhrec_tags": [
+        "tokens",
+        "go-wide",
+        "populate",
+        "anthems"
+      ],
+      "tagline": "Flood the board with small creatures, then pump them all at once."
+    },
+    "counters": {
+      "label": "+1/+1 Counters",
+      "edhrec_tags": [
+        "plus-1-plus-1-counters",
+        "proliferate",
+        "counters-matter",
+        "modified-creatures"
+      ],
+      "tagline": "Pile +1/+1 counters on your creatures until they outgrow everyone's."
+    },
+    "aristocrats": {
+      "label": "Aristocrats",
+      "edhrec_tags": [
+        "aristocrats",
+        "sacrifice",
+        "lifedrain"
+      ],
+      "tagline": "Sacrifice your own creatures and drain opponents every time something dies."
+    },
+    "aggro": {
+      "label": "Aggro / Combat",
+      "edhrec_tags": [
+        "aggro",
+        "extra-combats",
+        "attack-triggers",
+        "haste",
+        "unblockable"
+      ],
+      "tagline": "Attack early and often; win through combat damage before others set up."
+    },
+    "voltron": {
+      "label": "Voltron",
+      "edhrec_tags": [
+        "voltron",
+        "equipment",
+        "auras",
+        "commander-matters"
+      ],
+      "tagline": "Suit up one creature, usually your commander, and win with commander damage."
+    },
+    "spellslinger": {
+      "label": "Spellslinger",
+      "edhrec_tags": [
+        "spellslinger",
+        "spell-copy",
+        "cantrips",
+        "prowess",
+        "storm",
+        "x-spells"
+      ],
+      "tagline": "Chain instants and sorceries; your spells trigger payoffs and copies."
+    },
+    "control": {
+      "label": "Control",
+      "edhrec_tags": [
+        "control",
+        "counterspells",
+        "tempo",
+        "bounce",
+        "flash"
+      ],
+      "tagline": "Answer everything, counter threats, and win late once the table runs dry."
+    },
+    "graveyard": {
+      "label": "Graveyard / Reanimator",
+      "edhrec_tags": [
+        "reanimator",
+        "graveyard",
+        "self-mill",
+        "dredge",
+        "flashback",
+        "self-discard"
+      ],
+      "tagline": "Fill your graveyard on purpose, then bring the best things back."
+    },
+    "artifacts": {
+      "label": "Artifacts",
+      "edhrec_tags": [
+        "artifacts",
+        "affinity",
+        "treasure",
+        "vehicles",
+        "food",
+        "clues",
+        "eggs"
+      ],
+      "tagline": "Build an engine out of artifacts that make mana, tokens, or damage."
+    },
+    "enchantments": {
+      "label": "Enchantments",
+      "edhrec_tags": [
+        "enchantress",
+        "sagas"
+      ],
+      "tagline": "Lean on enchantments for card draw, protection, and value."
+    },
+    "lands": {
+      "label": "Lands / Landfall",
+      "edhrec_tags": [
+        "lands-matter",
+        "landfall"
+      ],
+      "tagline": "Play extra lands every turn and trigger landfall payoffs."
+    },
+    "ramp": {
+      "label": "Ramp / Big Mana",
+      "edhrec_tags": [
+        "ramp",
+        "big-mana"
+      ],
+      "tagline": "Make far more mana than anyone else and cast huge things early."
+    },
+    "lifegain": {
+      "label": "Lifegain",
+      "edhrec_tags": [
+        "lifegain"
+      ],
+      "tagline": "Gain life constantly and turn every life gained into an advantage."
+    },
+    "blink": {
+      "label": "Blink / ETB",
+      "edhrec_tags": [
+        "blink",
+        "etb"
+      ],
+      "tagline": "Flicker creatures in and out to reuse their enter-the-battlefield effects."
+    },
+    "combo": {
+      "label": "Combo",
+      "edhrec_tags": [
+        "combo",
+        "ad-nauseam"
+      ],
+      "tagline": "Assemble a few specific cards that win the game on the spot."
+    },
+    "stax": {
+      "label": "Stax / Hatebears",
+      "edhrec_tags": [
+        "stax",
+        "hatebears",
+        "prison",
+        "land-destruction"
+      ],
+      "tagline": "Lock the table with taxes and restrictions that you break first."
+    },
+    "group_hug": {
+      "label": "Group Hug / Politics",
+      "edhrec_tags": [
+        "group-hug",
+        "politics",
+        "monarch",
+        "donate",
+        "forced-combat",
+        "pillow-fort"
+      ],
+      "tagline": "Help everyone, make deals, and steer the table toward your win."
+    },
+    "burn": {
+      "label": "Burn / Group Slug",
+      "edhrec_tags": [
+        "burn",
+        "pingers",
+        "group-slug",
+        "self-damage"
+      ],
+      "tagline": "Damage every opponent at once, a little at a time, until they're out."
+    },
+    "mill": {
+      "label": "Mill",
+      "edhrec_tags": [
+        "mill"
+      ],
+      "tagline": "Empty opponents' libraries so they can't draw."
+    },
+    "theft": {
+      "label": "Theft / Clones",
+      "edhrec_tags": [
+        "theft",
+        "clones"
+      ],
+      "tagline": "Take your opponents' best cards and use them against them."
+    },
+    "wheels": {
+      "label": "Wheels / Discard",
+      "edhrec_tags": [
+        "wheels",
+        "discard"
+      ],
+      "tagline": "Make everyone discard and redraw, and profit from every card drawn."
+    },
+    "infect": {
+      "label": "Infect / Poison",
+      "edhrec_tags": [
+        "infect",
+        "toxic",
+        "poison"
+      ],
+      "tagline": "Win with poison counters: ten is enough, no matter their life total."
+    },
+    "superfriends": {
+      "label": "Planeswalkers",
+      "edhrec_tags": [
+        "planeswalkers",
+        "superfriends"
+      ],
+      "tagline": "Protect a team of planeswalkers and win through their ultimates."
+    },
+    "extra_turns": {
+      "label": "Extra Turns",
+      "edhrec_tags": [
+        "extra-turns"
+      ],
+      "tagline": "Take extra turns, ideally over and over."
+    },
+    "chaos": {
+      "label": "Chaos",
+      "edhrec_tags": [
+        "chaos",
+        "coin-flip"
+      ],
+      "tagline": "Random effects and coin flips; nobody, you included, knows what happens next."
+    },
+    "tribal": {
+      "label": "Tribal (Typal)",
+      "edhrec_tags": [],
+      "rule": "any EDHREC tag that is a creature type (see tribal_types)",
+      "tagline": "All one creature type, with lords and payoffs that reward the theme."
+    }
+  },
+  "tribal_types": [
+    "dragons",
+    "elves",
+    "zombies",
+    "vampires",
+    "humans",
+    "angels",
+    "goblins",
+    "eldrazi",
+    "dinosaurs",
+    "wizards",
+    "demons",
+    "faeries",
+    "cats",
+    "pirates",
+    "merfolk",
+    "phyrexians",
+    "elementals",
+    "knights",
+    "rats",
+    "slivers",
+    "birds",
+    "ninjas",
+    "assassins",
+    "hydras",
+    "spirits",
+    "soldiers",
+    "allies",
+    "squirrels",
+    "warriors",
+    "shapeshifters",
+    "sea-creatures",
+    "dogs",
+    "spiders",
+    "insects",
+    "snakes",
+    "werewolves",
+    "wolves",
+    "giants",
+    "beasts",
+    "horrors",
+    "kithkin",
+    "treefolk",
+    "fungus",
+    "saprolings",
+    "minotaurs",
+    "clerics",
+    "rogues",
+    "druids",
+    "shamans",
+    "monks",
+    "samurai",
+    "dwarves",
+    "orcs",
+    "frogs",
+    "bats",
+    "rabbits",
+    "otters",
+    "lizards",
+    "mice",
+    "raccoons",
+    "golems",
+    "constructs",
+    "thopters",
+    "myr",
+    "servos",
+    "kavu",
+    "krakens",
+    "octopuses",
+    "sharks",
+    "turtles",
+    "unicorns",
+    "pegasus",
+    "sphinxes",
+    "gods",
+    "avatars",
+    "devils",
+    "imps",
+    "skeletons",
+    "illusions",
+    "foxes",
+    "bears",
+    "apes",
+    "elk",
+    "oozes",
+    "plants",
+    "scarecrows",
+    "atogs"
+  ],
+  "vibes": {
+    "chill": {
+      "label": "Chill",
+      "rule": "bracket <= 2, salt <= 2, and no stax / extra turns / mass land denial / two-card combos",
+      "tagline": "Low pressure and fair: no stax, combos, or land destruction."
+    },
+    "spicy": {
+      "label": "Spicy",
+      "rule": "bracket >= 3 and (any two-card combo, or 3+ Game Changers, or salt >= 4)",
+      "tagline": "Stronger than its bracket looks: combos, Game Changers, or salty cards."
+    },
+    "jank": {
+      "label": "Jank",
+      "rule": "chaos strategy, Spellbook 'Oddball' tag, or a niche commander (bottom quartile of EDHREC deck counts for its colors)",
+      "tagline": "Weird, off-meta, or built around an odd idea. Fun first."
+    },
+    "political": {
+      "label": "Political",
+      "rule": "group_hug strategy (goad, monarch, donate, pillow fort, politics)",
+      "tagline": "Wins through deals, favors, and table talk."
+    },
+    "big_dumb": {
+      "label": "Big Dumb Creatures",
+      "rule": "EDHREC tags stompy, dinosaurs, eldrazi, hydras or big-mana, or average creature mana value >= 5",
+      "tagline": "Cast enormous creatures and swing."
+    },
+    "flavorful": {
+      "label": "Flavorful / Typal",
+      "rule": "tribal strategy, or a strong flavor theme picked by a human reviewer",
+      "tagline": "Built around a theme or creature type you can see on the table."
+    },
+    "fast": {
+      "label": "Fast",
+      "rule": "aggro/infect/extra-combats strategy, average mana value <= 2.6, or a Spellbook combo with speed >= 4",
+      "tagline": "Low curve; it gets going early and ends games quickly."
+    },
+    "durdly": {
+      "label": "Slow & Grindy",
+      "rule": "control, pillow fort or big-mana strategies with average mana value >= 3.6",
+      "tagline": "High curve and grindy: slow to start, strong in long games."
+    },
+    "mean": {
+      "label": "Mean",
+      "rule": "stax, theft, mill, extra turns, or mass land denial. Warns the table; not necessarily strong",
+      "tagline": "Stax, theft, mill, or land denial: others may not enjoy it."
+    }
+  },
+  "salt": {
+    "_about": "1-5. Seeded from EDHREC's top-100 saltiest cards (sum of salt scores for cards in the deck), refined later by player feedback.",
+    "thresholds": [
+      0,
+      3,
+      7,
+      12,
+      18
+    ]
+  }
+}

@@ -2,28 +2,89 @@
 
 A Tabletop Simulator tablet that picks Commander decks by color, bracket, strategy and vibe, and spawns them onto the table. See [SPEC.md](SPEC.md) for the full design.
 
-## Current status: proof of concept
+## Usage
 
-`src/deckpicker.lua` is a plain block with a **SPAWN DECK** button. It sends a hard-coded 100-card Teysa list to [rikrassen's MTG Deck Importer](https://steamcommunity.com/sharedfiles/filedetails/?id=2265064081) server, spawns the deck, commander and tokens in front of your seat, and privately tells you how the deck wins.
-
-To try any other list, paste it into the block's **Description** (right-click → Description). Use the importer's text format, for example:
-
-```
-Commander
-1 Teysa Karlov
-
-Deck
-1 Sol Ring
-...
-```
-
-## Build and install
+Build the object and copy it into TTS's Saved Objects folder:
 
 ```bash
 python3 tools/build_object.py --install
 ```
 
-This writes `dist/DeckPicker.json` and copies it into TTS's Saved Objects folder. In TTS, open **Objects → Saved Objects → DeckPicker**, take a seat, and click **SPAWN DECK**.
+In TTS, open **Objects → Saved Objects → DeckPicker**, take a seat, and use the tablet.
+
+### Picker tab
+- **Colors:** toggle W U B R G, or **C** for colorless. The mode button cycles between
+  *Exactly these* (identity equals the selection), *Includes these* (has at least those colors) and
+  *Within these* (uses only those colors; colorless decks fit too).
+- **Bracket:** toggle 1-5 (any selected bracket matches).
+- **Strategy / Vibe:** opens a chooser grid; a deck matches if it has any of the picked tags. The
+  number next to each tag is how many decks carry it. Filter groups combine with AND.
+- **Exclude recent:** skips the last 15 decks *you* spawned (whoever clicks Reroll or a filter).
+- **Reset** clears every filter. **Reroll** picks a random match; **<** and **>** step through them.
+
+### Precons tab
+Official precons, newest first, 8 per page. Tap one to select it. Precons are never in the random pool.
+
+### Recent tab
+The decks the clicking player has spawned, newest first (up to 50 per Steam ID, saved with the
+table). Tap one to select it again. **Show mine** switches the list to whoever clicks it.
+
+### Action bar (every tab)
+- **SPAWN DECK** spawns the selected deck in front of your seat through rikrassen's importer server,
+  then privately tells you how it wins.
+- **Copy link** prints the deck's source link to you only (TTS has no clipboard; copy it from chat).
+
+To spawn a list of your own, paste it into the tablet's **Description** (right-click → Description)
+in the importer's text format (`Commander` section, then `Deck`, lines like `1 Sol Ring`).
+Spawning uses that list until you clear the description.
+
+### Deck data
+Every deck in `data/decks.json` is built into the tablet, so every color identity x bracket that has
+decks works offline. Build output says how many decks and cells went in (`--per-cell N` caps each
+identity x bracket cell at N decks, if the object ever needs to shrink). The strategy/vibe labels
+from `data/taxonomy.json` and every precon in `data/precons.json` are built in too.
+
+The data is a Lua table literal (TTS's `JSON.decode` takes ~14 s on 500 KB; a table literal compiles
+almost instantly). Decklists are packed: each distinct list line goes once into a shared dictionary
+and each deck keeps a short code string, decoded only when it is spawned or sent to the importer.
+With 1,152 decks and 178 precons the object is about 925 KB and the tablet is ready about 0.3 s
+after it spawns.
+
+When nothing matches the filters exactly, the picker shows the nearest decks and says so on the
+card, for example *No Colorless B1 decks; showing Colorless B2*. Tags are relaxed first, then
+bracket, then colors. With **Exclude recent** on, decks you spawned recently stay hidden unless
+nothing else is left.
+
+On load the tablet also fetches `DATA_URL` and `PRECONS_URL` (see the top of `src/deckpicker.lua`).
+Whatever they return is merged over the built-in set: a deck with the same `id` replaces the
+built-in one, new ids are added. If they fail (e.g. the repo isn't public yet) the built-in set is
+used and the log says the URL was unavailable.
+
+The URLs must serve a JSON array with **one deck object per line**:
+
+```bash
+python3 tools/build_object.py --write-min   # writes dist/decks.min.json and dist/precons.min.json
+```
+
+TTS's `JSON.decode` takes minutes on a multi-megabyte string, so the tablet splits the download
+into lines and decodes a few decks per frame (the full 1,140-deck set loads in about 6 seconds
+without stalling the game).
+
+### Testing against a running TTS
+
+```bash
+python3 tools/tts.py test-spawn --no-deck            # spawn a test copy of the tablet near your seat
+python3 tools/tts.py call dpState                    # filters, match count, selection, fallback note
+python3 tools/tts.py call dpClick '{"fn":"onColor_W"}'   # press any button as the seated player
+python3 tools/tts.py call dpLabels                   # every button label on the tablet
+python3 tools/tts.py sweep                           # all 32 identities x 5 brackets via the buttons
+python3 tools/tts.py cleanup                         # remove the test copy
+python3 tools/tts.py exec "return #getAllObjects()"  # run Lua in Global
+```
+
+`test-spawn` uses its own copy (GUID `dptest`, named "Deck Picker (test)") and only ever replaces
+that one, so a tablet you placed from Saved Objects is never touched. `call` and `sweep` use the
+test copy when it exists, otherwise your tablet (`--guid` to pick).
 
 ## Credits
 
