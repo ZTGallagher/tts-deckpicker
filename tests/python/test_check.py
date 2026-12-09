@@ -79,27 +79,48 @@ class Upstream(unittest.TestCase):
         self.assertIn("+0 / -1", check.upstream_change(self.ours, theirs))
 
     def test_fetch_errors(self):
-        from urllib.error import HTTPError
         decks = [dict(self.ours, id="archidekt/1", source_type="archidekt"),
                  dict(self.ours, id="archidekt/2", source_type="archidekt"),
                  {"id": "edhrec-avg/x/core", "source_type": "edhrec-average"}]
 
-        def fake(url, max_age_days):
-            if "/1/" in url:
-                raise HTTPError(url, 404, "Not Found", None, None)
-            raise HTTPError(url, 500, "Server Error", None, None)
+        def fake(url, max_age_days, retries):
+            # net.request_json's own HTTPError, as the real call raises
+            raise check.HTTPError(404 if "/1/" in url else 429, url)
         with mock.patch.object(check, "request_json", fake):
-            out = {o["deck"]: o["detail"] for o in check.check_upstream(decks, workers=1)}
-        self.assertIn("gone", out["archidekt/1"])
-        self.assertIn("fetch failed", out["archidekt/2"], "a server error isn't reported as a deleted deck")
-        self.assertNotIn("edhrec-avg/x/core", out, "only Archidekt decks are re-fetched")
+            out = check.check_upstream(decks)
+        by_deck = {o["deck"]: o["detail"] for o in out}
+        self.assertIn("gone", by_deck["archidekt/1"], "a 404 is a deleted deck")
+        self.assertNotIn("archidekt/2", by_deck, "a rate limit isn't a note of its own...")
+        self.assertIn("1 of 2 decks couldn't be fetched (HTTP 429)", by_deck["archidekt"], "...it's in the summary")
+        self.assertNotIn("edhrec-avg/x/core", by_deck, "only Archidekt decks are re-fetched")
+
+    def test_gives_up_when_refused(self):
+        decks = [{"id": f"archidekt/{i}", "source_type": "archidekt"} for i in range(30)]
+        calls = []
+
+        def fake(url, max_age_days, retries):
+            calls.append(url)
+            raise check.HTTPError(429, url)
+        with mock.patch.object(check, "request_json", fake):
+            out = check.check_upstream(decks)
+        self.assertEqual(len(calls), check.UPSTREAM_GIVE_UP)
+        self.assertEqual(len(out), 1)
+        self.assertIn(f"{30 - check.UPSTREAM_GIVE_UP} not tried", out[0]["detail"])
+
+    def test_pace_restored(self):
+        import net
+        before = dict(net.HOST_INTERVAL)
+        with mock.patch.object(check, "request_json", lambda url, max_age_days, retries: None):
+            check.check_upstream([{"id": "archidekt/1", "source_type": "archidekt", "list": ""}])
+        self.assertEqual(net.HOST_INTERVAL, before)
 
     def test_groups_split_the_decks(self):
         decks = [{"id": f"archidekt/{i}", "source_type": "archidekt"} for i in range(400)]
         seen = []
-        with mock.patch.object(check, "request_json", lambda url, max_age_days: seen.append(url) or None):
+        with mock.patch.object(check, "request_json",
+                               lambda url, max_age_days, retries: seen.append(url) or None):
             for g in range(4):
-                check.check_upstream(decks, workers=1, groups=4, group=g)
+                check.check_upstream(decks, groups=4, group=g)
         self.assertEqual(len(seen), 400, "four weeks re-fetch every deck exactly once")
         self.assertEqual(len(set(seen)), 400)
         sizes = [sum(check.upstream_group(d["id"], 4) == g for d in decks) for g in range(4)]

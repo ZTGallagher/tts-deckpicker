@@ -2,7 +2,7 @@
 """Weekly deck check: are the decks we ship still legal, spawnable and true to
 their bracket, and are the services a spawn depends on up?
 
-    python3 runner/check.py                    # everything (network; ~10 min on a fresh machine)
+    python3 runner/check.py                    # everything (network; ~20 min on a fresh machine)
     python3 runner/check.py --no-upstream      # skip re-fetching Archidekt decks
     python3 runner/check.py --upstream-groups 1   # re-fetch every Archidekt deck, not this week's quarter
     python3 runner/check.py --limit 50         # first 50 decks only (testing)
@@ -38,9 +38,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from urllib.error import HTTPError  # noqa: E402
 
-from net import USER_AGENT, request_json  # noqa: E402
+import net  # noqa: E402
+from net import USER_AGENT, HTTPError, request_json  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DECKS = ROOT / "data" / "decks.json"
@@ -55,6 +55,11 @@ ORACLE_MAX_AGE = 6 * 86400
 # Oracle entries that aren't cards in a deck; their legality would shadow a real card's.
 NOT_DECK_LAYOUTS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar"}
 UPSTREAM_MAX_AGE = 6   # days: a weekly run always sees this week's Archidekt
+# GitHub's runners share IP addresses, and Archidekt answers 429 to them far
+# sooner than to a home connection (1 in 7 deck fetches at 0.6 s, after retries).
+UPSTREAM_INTERVAL = 2.0     # seconds between deck fetches: ~570 decks in ~20 min
+UPSTREAM_RETRIES = 3        # waits of 5 s and 10 s, then give up on that deck
+UPSTREAM_GIVE_UP = 8        # this many failures in a row: Archidekt is refusing; stop
 SECTIONS = {"commander": "commanders", "commanders": "commanders", "deck": "cards", "mainboard": "cards"}
 
 
@@ -229,28 +234,53 @@ def upstream_group(deck_id: str, groups: int) -> int:
     return zlib.crc32(deck_id.encode()) % groups
 
 
-def check_upstream(decks: list[dict], workers: int = 2, groups: int = 1, group: int = 0) -> list[dict]:
-    """Re-fetch Archidekt decks. With groups=4, only the quarter in `group`:
-    a weekly run with group = ISO week % 4 sees every deck about once a month."""
+def check_upstream(decks: list[dict], groups: int = 1, group: int = 0) -> list[dict]:
+    """Re-fetch Archidekt decks, one at a time. With groups=4, only the quarter
+    in `group`: a weekly run with group = ISO week % 4 sees every deck about
+    once a month. Decks that couldn't be fetched (rate limits, network) are
+    one summary note, not one note each; after UPSTREAM_GIVE_UP failures in a
+    row the rest are left for a later run."""
     import archidekt
     targets = [d for d in decks if d.get("source_type") == "archidekt"
                and upstream_group(d["id"], groups) == group % groups]
-
-    def one(d):
-        deck_id = int(d["id"].split("/", 1)[1])
-        try:
-            fetched = request_json(f"{archidekt.API}/{deck_id}/", max_age_days=UPSTREAM_MAX_AGE)
-        except HTTPError as e:
-            fetched = None if e.code in (403, 404) else e
-        except Exception as e:
-            fetched = e
-        if isinstance(fetched, Exception):   # network trouble is a note, not a verdict on the deck
-            return {"kind": "upstream", "deck": d["id"], "name": d.get("name"), "detail": f"fetch failed: {fetched}"}
-        change = upstream_change(d, fetched)
-        return change and {"kind": "upstream", "deck": d["id"], "name": d.get("name"), "detail": change}
-
-    with ThreadPoolExecutor(workers) as pool:
-        return [r for r in pool.map(one, targets) if r]
+    key = net._pace_key(f"{archidekt.API}/1/")
+    old = net.HOST_INTERVAL.get(key)
+    net.HOST_INTERVAL[key] = max(old or 0, UPSTREAM_INTERVAL)
+    out, failed, streak, skipped = [], [], 0, 0
+    try:
+        for i, d in enumerate(targets):
+            deck_id = int(d["id"].split("/", 1)[1])
+            try:
+                fetched = request_json(f"{archidekt.API}/{deck_id}/", max_age_days=UPSTREAM_MAX_AGE,
+                                       retries=UPSTREAM_RETRIES)
+            except HTTPError as e:
+                fetched = None if e.status in (403, 404) else e
+            except Exception as e:   # network trouble is a note, not a verdict on the deck
+                fetched = e
+            if isinstance(fetched, Exception):
+                failed.append((d, fetched))
+                streak += 1
+                if streak >= UPSTREAM_GIVE_UP:
+                    skipped = len(targets) - i - 1
+                    break
+                continue
+            streak = 0
+            change = upstream_change(d, fetched)
+            if change:
+                out.append({"kind": "upstream", "deck": d["id"], "name": d.get("name"), "detail": change})
+    finally:
+        if old is None:
+            net.HOST_INTERVAL.pop(key, None)
+        else:
+            net.HOST_INTERVAL[key] = old
+    if failed or skipped:
+        reasons = sorted({str(e).split(" for ")[0] for _, e in failed})
+        ids = ", ".join(d["id"].split("/", 1)[1] for d, _ in failed[:20]) + (" ..." if len(failed) > 20 else "")
+        detail = (f"{len(failed)} of {len(targets)} decks couldn't be fetched ({'; '.join(reasons)})"
+                  + (f"; gave up after {UPSTREAM_GIVE_UP} failures in a row, {skipped} not tried" if skipped else "")
+                  + f". They come round again in {groups} week(s). Failed: {ids}")
+        out.append({"kind": "upstream", "deck": "archidekt", "name": "Archidekt re-check", "detail": detail})
+    return out
 
 
 # ------------------------------------------------------------------ live services
