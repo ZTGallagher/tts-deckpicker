@@ -108,6 +108,10 @@ tasks:
     desc: Re-download EDHREC average decks into dist/avg (slow; network). Then `task data:cards build`
     cmds: ["python3 runner/averages.py {{.CLI_ARGS}}"]
 
+  data:check:
+    desc: Weekly deck check (bans, bracket rules, card table, services, Archidekt edits) -> reports/deck-check.md
+    cmds: ["python3 runner/check.py {{.CLI_ARGS}}"]
+
   data:cards:
     desc: Rebuild dist/cards.txt, the backup spawner's card table (Scryfall bulk data, cached 7 days)
     cmds: ["python3 runner/cards.py {{.CLI_ARGS}}"]

@@ -79,6 +79,14 @@ Each **color identity × bracket** cell gets 5–10 decks: 32 identities × 5 br
 Strategy and vibe are **tags that filter inside a cell**, not cells of their own. Treating them as full permutations would mean tens of thousands of decks. Rare combinations, like a bracket-1 five-color deck, will be thin, and that's acceptable.
 
 ### Automated runner (GitHub Actions, scheduled)
+**Built (Dec 2026): the weekly deck check** (`runner/check.py`, `.github/workflows/deck-check.yml`, Mondays). It reports and never edits data: our snapshots stay exactly as curated, and changes go through a person.
+- Re-runs the bracket rules on every deck with this week's Commander Spellbook card data (bans, Game Changers) and reports what's new since selection; precons that, as printed, hold cards banned since are a note.
+- Every card name must be in `dist/cards.txt`, or the backup spawner couldn't build it.
+- Live services: `tools/health.py` (feedback service, published data, importer) and a sample of image-mirror URLs.
+- Re-fetches every Archidekt deck and notes ones deleted, made private or edited upstream (our copy still spawns; only "Copy link" is affected).
+- Problems open or update one `deck-check` issue (GitHub emails the owner); a clean run closes it. The workflow re-enables itself each run so GitHub's 60-day inactivity rule never switches it off.
+
+Originally planned here, still manual: re-harvesting (`task data:discover`, `data:averages`, `data:cards`, then `task build`). Its steps:
 1. Reads `decks.json`, re-fetches each source list, and snapshots it (so a deck that changes or is deleted upstream doesn't break anything).
 2. Resolves every card through Scryfall bulk data (with a proper `User-Agent`), validates color identity and legality, and flags anything broken.
 3. Records each card's Scryfall UUID (for the fallback spawner) and checks that images exist on the CDN (§3).

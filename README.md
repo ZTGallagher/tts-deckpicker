@@ -130,6 +130,17 @@ python3 tools/tts.py exec "return #getAllObjects()"  # run Lua in Global
 that one, so a tablet you placed from Saved Objects is never touched. `call` and `sweep` use the
 test copy when it exists, otherwise your tablet (`--guid` to pick).
 
+
+### Weekly deck check
+`.github/workflows/deck-check.yml` runs `runner/check.py` every Monday (and on demand from the
+Actions tab). It changes no data; it checks that every shipped deck is still legal and within its
+bracket's rules (bans and the Game Changer list change), that the backup spawner's card table knows
+every card, that the importer, feedback service and image mirror answer, and which Archidekt decks
+were deleted or edited since we took our copy. If it finds problems it opens or updates one issue
+labelled `deck-check` (GitHub emails you); a clean run closes it. Every run's report is attached as
+the `deck-check` artifact. Run it locally with `task data:check` (`-- --no-upstream` skips the
+~20-minute Archidekt re-fetch).
+
 ## Credits
 
 Deck spawning is done by rikrassen's MTG Deck Importer server. When it is unavailable the tablet's backup spawner builds the deck itself, adapting the card-object code of [Card Importer](https://github.com/MrVokerr/tts-card-importer) (MIT, © 2026 Vokerr); its card table (`dist/cards.txt`) is built from [Scryfall](https://scryfall.com) bulk data. Card images are served by the `img.klrmngr.com` mirror of [Scryfall](https://scryfall.com) images. Card images © Wizards of the Coast. This is unofficial Fan Content, permitted under the Wizards of the Coast Fan Content Policy.

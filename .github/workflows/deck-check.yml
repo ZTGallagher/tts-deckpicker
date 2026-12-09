@@ -1,0 +1,82 @@
+# Weekly deck check (runner/check.py): are the shipped decks still legal,
+# spawnable and true to their bracket, and are the services a spawn needs up?
+#
+# It changes no data. When it finds problems it opens (or updates) one issue
+# labelled "deck-check", so GitHub emails the repo owner; a clean run closes it.
+# The full report is attached to every run as the "deck-check" artifact.
+# A failed run (the check itself crashed) emails the owner too.
+name: Weekly deck check
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: "Re-fetch every Archidekt deck (~25 min)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: write   # keepalive below
+
+concurrency:
+  group: deck-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check decks
+        run: |
+          args=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.upstream }}" = "false" ]; then
+            args="--no-upstream"
+          fi
+          python3 runner/check.py $args
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deck-check
+          path: reports/deck-check.*
+          retention-days: 90
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          problems=$(jq '.problems | length' reports/deck-check.json)
+          open=$(gh issue list --label deck-check --state open --json number -q '.[0].number')
+          if [ "$problems" -gt 0 ]; then
+            gh label create deck-check --color d93f0b --description "Weekly deck check found problems" 2>/dev/null || true
+            { head -c 60000 reports/deck-check.md; printf '\n\n---\nRun: %s (full report in its deck-check artifact)\n' "$RUN_URL"; } > body.md
+            if [ -n "$open" ]; then
+              gh issue edit "$open" --body-file body.md
+              gh issue comment "$open" --body "Still $problems problem(s) as of $(date -u +%F): $RUN_URL"
+            else
+              gh issue create --title "Weekly deck check: $problems problem(s)" --label deck-check --body-file body.md
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Clean run on $(date -u +%F): $RUN_URL"
+          fi
+
+      # GitHub turns off scheduled workflows in a repo with no activity for 60
+      # days. Re-enabling this one each week resets that clock.
+      - name: Keepalive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deck-check.yml/enable" || true

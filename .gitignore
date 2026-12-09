@@ -3,3 +3,4 @@ __pycache__/
 .cache/
 backups/
 .task/
+reports/deck-check.*
