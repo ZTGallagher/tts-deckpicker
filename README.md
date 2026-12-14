@@ -143,11 +143,12 @@ the `deck-check` artifact.
 Bans come from Scryfall's bulk card file, downloaded fresh each run, and Game Changers from the
 official list in `runner/brackets.py` (update it with each Wizards announcement, then run
 `python3 runner/rebracket.py --write`); the rarer
-bracket flags (extra turns, mass land denial) come from Commander Spellbook, whose data takes ~40
+bracket flags (extra turns, mass land denial) come from Commander Spellbook, whose data takes ~11
 minutes to page through politely and is cached for the month. Each week re-checks a quarter of the
 Archidekt decks, one every 2 seconds (Archidekt rate-limits GitHub's shared addresses far sooner
-than a home connection), so every deck is seen about once a month. A run takes about 20 minutes, the
-first of each month about 10 more. Run it locally with `task data:check` (`-- --no-upstream` skips Archidekt,
+than a home connection), so every deck is seen about once a month. That re-check runs alongside the
+other checks (each site at its own pace), so a run takes about 20 minutes, the first of each month
+included. Run it locally with `task data:check` (`-- --no-upstream` skips Archidekt,
 `-- --upstream-groups 1` re-checks every deck); a manual run from the Actions tab offers the same.
 
 ## Credits

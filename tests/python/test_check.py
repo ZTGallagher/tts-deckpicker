@@ -201,5 +201,39 @@ class Report(unittest.TestCase):
         self.assertIn("- `archidekt/1` X: banned: Y", md)
 
 
+
+class Main(unittest.TestCase):
+    def test_archidekt_runs_alongside_the_rest(self):
+        """The Archidekt re-check overlaps the other checks instead of
+        following them, and its notes still reach the report."""
+        import threading
+        upstream_running = threading.Event()
+        finished = threading.Event()
+        seen = {}
+
+        def upstream(decks, groups, group):
+            upstream_running.set()
+            finished.wait(2)
+            return [{"kind": "upstream", "deck": "archidekt/1", "name": "x", "detail": "edited"}]
+
+        def rules(decks, precons, oracle):
+            # Run one after the other, this would time out and see False.
+            seen["overlap"] = upstream_running.wait(2)
+            finished.set()
+            return [], [{"kind": "review", "deck": "a", "name": "a", "detail": "r"}]
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(check, "REPORTS", Path(tmp)), \
+                mock.patch.object(check, "check_upstream", upstream), \
+                mock.patch.object(check, "check_rules", rules), \
+                mock.patch.object(check, "known_card_names", lambda: set()), \
+                mock.patch.object(check, "check_card_table", lambda *a: []), \
+                mock.patch("sys.argv", ["check.py", "--no-services", "--no-scryfall", "--limit", "3"]):
+            self.assertEqual(check.main(), 0)
+            report = json.loads((Path(tmp) / "deck-check.json").read_text())
+        self.assertTrue(seen["overlap"])
+        self.assertEqual([n["kind"] for n in report["notes"]], ["review", "upstream"])
+
+
 if __name__ == "__main__":
     unittest.main()

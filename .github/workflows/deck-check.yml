@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      # Commander Spellbook's card list and combo export take ~40 min to page
+      # Commander Spellbook's card list and combo export take ~11 min to page
       # through politely; kept a month. This week's bans and Game Changers come
       # from Scryfall's bulk file (one download) on every run.
       - name: Month stamp

@@ -33,6 +33,7 @@ import json
 import random
 import subprocess
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -251,6 +252,8 @@ def check_upstream(decks: list[dict], groups: int = 1, group: int = 0) -> list[d
     import archidekt
     targets = [d for d in decks if d.get("source_type") == "archidekt"
                and upstream_group(d["id"], groups) == group % groups]
+    started = time.monotonic()
+    print(f"archidekt: re-checking {len(targets)} decks", flush=True)
     key = net._pace_key(f"{archidekt.API}/1/")
     old = net.HOST_INTERVAL.get(key)
     net.HOST_INTERVAL[key] = max(old or 0, UPSTREAM_INTERVAL)
@@ -288,6 +291,8 @@ def check_upstream(decks: list[dict], groups: int = 1, group: int = 0) -> list[d
                   + (f"; gave up after {UPSTREAM_GIVE_UP} failures in a row, {skipped} not tried" if skipped else "")
                   + f". They come round again in {groups} week(s). Failed: {ids}")
         out.append({"kind": "upstream", "deck": "archidekt", "name": "Archidekt re-check", "detail": detail})
+    print(f"archidekt: done in {(time.monotonic() - started) / 60:.1f} min, "
+          f"{len(failed)} couldn't be fetched", flush=True)
     return out
 
 
@@ -388,15 +393,22 @@ def main() -> int:
     if args.limit:
         decks, precons = decks[:args.limit], precons[:max(1, args.limit // 10)]
 
-    problems, notes = check_rules(decks, precons, None if args.no_scryfall else download_oracle())
-    problems += check_card_table(decks, precons, known_card_names())
-    if not args.no_services:
-        problems += check_services()
-        problems += check_images()
     groups = max(1, args.upstream_groups)
     group = dt.date.today().isocalendar().week % groups
-    if not args.no_upstream:
-        notes += check_upstream(decks, groups=groups, group=group)
+    # The Archidekt re-check is the longest step and talks to a site nothing
+    # else here uses, so it runs on its own thread while the rest (Scryfall,
+    # Commander Spellbook, the importer, card images) goes on. Each site keeps
+    # its own pace (net.HOST_INTERVAL): this only overlaps the waiting.
+    with ThreadPoolExecutor(1) as pool:
+        upstream = None if args.no_upstream else pool.submit(check_upstream, decks, groups, group)
+        problems, notes = check_rules(decks, precons, None if args.no_scryfall else download_oracle())
+        problems += check_card_table(decks, precons, known_card_names())
+        if not args.no_services:
+            problems += check_services()
+            problems += check_images()
+        if upstream:
+            print("waiting for the Archidekt re-check", flush=True)
+            notes += upstream.result()
 
     result = {
         "date": dt.date.today().isoformat(), "decks": len(decks), "precons": len(precons),
