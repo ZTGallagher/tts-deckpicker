@@ -237,6 +237,21 @@ def upstream_change(deck: dict, fetched: dict | None) -> str | None:
     return "; ".join(changes) or None
 
 
+def relabel_of(deck: dict, fetched: dict | None) -> int | None:
+    """The author's new bracket label, when they changed it and our copy is
+    still exactly their list (so the label describes the deck we ship)."""
+    import archidekt
+    now = (fetched or {}).get("edhBracket")
+    if not now or now == deck.get("bracket_declared", deck.get("bracket")):
+        return None
+    parsed = archidekt.parse(fetched)
+    if not parsed:
+        return None
+    ours_c, ours = parse_list(deck.get("list", ""))
+    theirs = {n for n, _ in parsed["commanders"] + parsed["cards"]}
+    return now if theirs == {n for n, _ in ours_c + ours} else None
+
+
 def upstream_group(deck_id: str, groups: int) -> int:
     """Which of `groups` weekly groups a deck's Archidekt re-check falls in (stable)."""
     import zlib
@@ -278,7 +293,11 @@ def check_upstream(decks: list[dict], groups: int = 1, group: int = 0) -> list[d
             streak = 0
             change = upstream_change(d, fetched)
             if change:
-                out.append({"kind": "upstream", "deck": d["id"], "name": d.get("name"), "detail": change})
+                note = {"kind": "upstream", "deck": d["id"], "name": d.get("name"), "detail": change}
+                to = relabel_of(d, fetched)
+                if to:
+                    note["relabel"] = to
+                out.append(note)
     finally:
         if old is None:
             net.HOST_INTERVAL.pop(key, None)
@@ -356,6 +375,15 @@ def render(result: dict) -> str:
     share = result.get("upstream_share")
     if result["ran"].get("upstream") and share and share != "all":
         lines += [f"Archidekt re-check: a quarter of the decks this week ({share}); each deck is seen about monthly.", ""]
+    rl = result.get("relabels") or {}
+    if rl.get("applied") or rl.get("skipped"):
+        import relabel
+        lines += ["## Relabels", "",
+                  "Archidekt authors changed these decks' bracket labels, and our copy is still their exact "
+                  "list, so the bracket follows the new label (never below the rules' minimum).", ""]
+        lines += [f"- `{e['deck']}` {e['name']}: {relabel.describe(e)}" for e in rl.get("applied", [])]
+        lines += [f"- `{e['deck']}` {e.get('name', '')}: not applied, {e['why']}" for e in rl.get("skipped", [])]
+        lines.append("")
     for title, items in (("Problems", result["problems"]), ("Notes", result["notes"])):
         lines += [f"## {title}", ""]
         if not items:
@@ -382,6 +410,8 @@ def main() -> int:
                     help="re-fetch 1/N of the Archidekt decks, picked by ISO week (default 4: each deck "
                          "about monthly); 1 = all")
     ap.add_argument("--no-services", action="store_true", help="skip live service and image checks")
+    ap.add_argument("--apply-relabels", action="store_true",
+                    help="follow Archidekt authors' new bracket labels in data/decks.json (runner/relabel.py)")
     ap.add_argument("--limit", type=int, default=0, help="only the first N decks (testing)")
     ap.add_argument("--no-scryfall", action="store_true",
                     help="use Spellbook's (cached) ban and Game Changer flags instead of this week's Scryfall data")
@@ -410,8 +440,18 @@ def main() -> int:
             print("waiting for the Archidekt re-check", flush=True)
             notes += upstream.result()
 
+    found = [{"deck": n["deck"], "to": n["relabel"]} for n in notes if n.get("relabel")]
+    relabels = {"found": found, "applied": [], "skipped": []}
+    if args.apply_relabels and found and not args.limit:
+        import relabel
+        new, relabels["applied"], relabels["skipped"] = relabel.apply_relabels(decks, found)
+        if relabels["applied"]:
+            DECKS.write_text(json.dumps(new, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"relabels: {len(relabels['applied'])} applied, {len(relabels['skipped'])} skipped", flush=True)
+
     result = {
         "date": dt.date.today().isoformat(), "decks": len(decks), "precons": len(precons),
+        "relabels": relabels,
         "ran": {"rules": True, "card table": True, "services": not args.no_services,
                 "upstream": not args.no_upstream},
         "upstream_share": f"group {group + 1} of {groups}" if groups > 1 else "all",

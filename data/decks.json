@@ -3715,12 +3715,7 @@
    "fast",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "8 Game Changers (bracket 4 allows 6)",
-   "6 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Gemstone Caverns, Grim Monolith, Mana Vault, Mishra's Workshop, Mox Opal"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/4003015",
@@ -9331,12 +9326,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "9 Game Changers (bracket 4 allows 6)",
-   "4 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Gemstone Caverns, Mana Vault, Mishra's Workshop"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/10107334",
@@ -15100,13 +15090,7 @@
    "spicy",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "mass land denial: Back to Basics, Winter Moon",
-   "10 Game Changers (bracket 4 allows 6)",
-   "4 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Chrome Mox, Gemstone Caverns, Mana Vault"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/17017834",
@@ -18435,7 +18419,7 @@
    "Acererak the Archlich"
   ],
   "colors": "B",
-  "bracket": 2,
+  "bracket": 3,
   "source": "https://archidekt.com/decks/9022730",
   "source_type": "archidekt",
   "tier": "T1",
@@ -25521,11 +25505,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "fast-mana Game Changer (not allowed in bracket 3): Ancient Tomb, Mana Vault"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/7521018",
@@ -31396,7 +31376,7 @@
    "Vorinclex"
   ],
   "colors": "G",
-  "bracket": 3,
+  "bracket": 2,
   "source": "https://archidekt.com/decks/4358352",
   "source_type": "archidekt",
   "tier": "T1",
@@ -32638,11 +32618,7 @@
   "vibes": [
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "mass land denial: Worldslayer"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/6710693",
@@ -54808,11 +54784,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "7 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/10314178",
@@ -55449,11 +55421,7 @@
   "vibes": [
    "spicy"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "8 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5969200",
@@ -60204,7 +60172,7 @@
    "Hidetsugu and Kairi"
   ],
   "colors": "UB",
-  "bracket": 3,
+  "bracket": 2,
   "source": "https://archidekt.com/decks/4401013",
   "source_type": "archidekt",
   "tier": "T1",
@@ -61805,12 +61773,7 @@
    "jank",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "21 Game Changers (bracket 4 allows 6)",
-   "6 fast-mana Game Changers (bracket 4 allows 3): Chrome Mox, Gemstone Caverns, Grim Monolith, Mana Vault, Mox Diamond, Mox Opal"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5279363",
@@ -63635,7 +63598,7 @@
    "Magnus the Red"
   ],
   "colors": "UR",
-  "bracket": 1,
+  "bracket": 2,
   "source": "https://archidekt.com/decks/17189053",
   "source_type": "archidekt",
   "tier": "T1",
@@ -67023,11 +66986,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "7 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/2090913",
@@ -67109,11 +67068,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "9 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5450389",
@@ -67362,7 +67317,7 @@
    "Eris, Roar of the Storm"
   ],
   "colors": "UR",
-  "bracket": 4,
+  "bracket": 3,
   "source": "https://archidekt.com/decks/7452128",
   "source_type": "archidekt",
   "tier": "T1",
@@ -73540,12 +73495,7 @@
    "jank",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "14 Game Changers (bracket 4 allows 6)",
-   "4 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Chrome Mox, Mana Vault, Mox Amber"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/4763107",
@@ -89524,7 +89474,7 @@
    "Toggo, Goblin Weaponsmith"
   ],
   "colors": "RG",
-  "bracket": 3,
+  "bracket": 2,
   "source": "https://archidekt.com/decks/1776927",
   "source_type": "archidekt",
   "tier": "T1",
@@ -90575,12 +90525,7 @@
    "flavorful",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "8 Game Changers (bracket 4 allows 6)",
-   "4 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Grim Monolith, Mana Vault, Mox Diamond"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/7976824",
@@ -95554,12 +95499,7 @@
    "fast",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "mass land denial: Armageddon, Stasis, Static Orb, Winter Orb",
-   "13 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5354118",
@@ -95823,13 +95763,7 @@
    "fast",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "mass land denial: Stasis",
-   "20 Game Changers (bracket 4 allows 6)",
-   "6 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Chrome Mox, Gemstone Caverns, Mana Vault, Mox Diamond, Serra's Sanctum"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/3453416",
@@ -101459,11 +101393,7 @@
   "vibes": [
    "spicy"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "9 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/16312715",
@@ -106035,12 +105965,7 @@
   "vibes": [
    "spicy"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "4 Game Changers (bracket 3 allows 3)",
-   "two-card combo (bracket 3 allows none): Heliod, Sun-Crowned + Walking Ballista"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/4133378",
@@ -113859,11 +113784,7 @@
   "vibes": [
    "spicy"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "13 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/15477261",
@@ -119588,11 +119509,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "10 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/21271948",
@@ -123841,11 +123758,7 @@
    "flavorful",
    "durdly"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "fast-mana Game Changer (not allowed in bracket 3): Ancient Tomb"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/1199936",
@@ -124238,11 +124151,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "8 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/13709146",
@@ -124939,7 +124848,7 @@
    "mean"
   ],
   "status": "needs_review",
-  "bracket_declared": 4,
+  "bracket_declared": 3,
   "bracket_rules": [
    "mass land denial: Fall of the Thran, Razia's Purification"
   ]
@@ -126676,7 +126585,7 @@
    "Fire Lord Azula"
   ],
   "colors": "UBR",
-  "bracket": 1,
+  "bracket": 2,
   "source": "https://archidekt.com/decks/17312877",
   "source_type": "archidekt",
   "tier": "T1",
@@ -145409,11 +145318,7 @@
    "durdly",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 2,
-  "bracket_rules": [
-   "Game Changer: Entomb"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/10002859",
@@ -148060,11 +147965,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "11 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/19445095",
@@ -151117,7 +151018,7 @@
    "Yore-Tiller Nephilim"
   ],
   "colors": "WUBR",
-  "bracket": 2,
+  "bracket": 1,
   "source": "https://archidekt.com/decks/81234",
   "source_type": "archidekt",
   "tier": "T1",
@@ -157336,11 +157237,7 @@
    "spicy",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "9 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/4146508",
@@ -169626,11 +169523,7 @@
    "jank",
    "durdly"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "two-card combo (bracket 3 allows none): Reiterate + Mana Geyser; Turnabout + Reiterate"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/12852926",
@@ -170258,11 +170151,7 @@
    "spicy",
    "durdly"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "9 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/12064566",
@@ -174679,12 +174568,7 @@
    "flavorful",
    "fast"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "10 Game Changers (bracket 4 allows 6)",
-   "5 fast-mana Game Changers (bracket 4 allows 3): Ancient Tomb, Gaea's Cradle, Gemstone Caverns, Grim Monolith, Mana Vault"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/833729",

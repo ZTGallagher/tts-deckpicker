@@ -133,12 +133,20 @@ test copy when it exists, otherwise your tablet (`--guid` to pick).
 
 ### Weekly deck check
 `.github/workflows/deck-check.yml` runs `runner/check.py` every Monday (and on demand from the
-Actions tab). It changes no data; it checks that every shipped deck is still legal and within its
+Actions tab). It never changes `main`; it checks that every shipped deck is still legal and within its
 bracket's rules (bans and the Game Changer list change), that the backup spawner's card table knows
 every card, that the importer, feedback service and image mirror answer, and which Archidekt decks
-were deleted or edited since we took our copy. If it finds problems it opens or updates one issue
-labelled `deck-check` (GitHub emails you); a clean run closes it. Every run's report is attached as
-the `deck-check` artifact.
+were deleted, edited or relabelled since we took our copy. If it finds problems it opens or updates one
+issue labelled `deck-check` (GitHub emails you); a clean run closes it. Every run's report is attached
+as the `deck-check` artifact.
+
+**Relabels.** When an Archidekt author changes a deck's bracket and our copy is still exactly their
+list, the check follows the new label, up or down, but never below the rules' minimum, never
+leaving a color/bracket cell under 6 decks, and never into Bracket 1 without a joke backup line in
+`data/how_to_win.json` (`runner/relabel.py`). It puts the changed data and rebuilt tablet files on the
+branch `deck-check/relabels` and the issue links the pull request to open; merging it publishes them.
+The branch is rebuilt from `main` each run, so an unmerged relabel comes round again when its deck's
+quarter is re-checked. By hand: `python3 runner/relabel.py <deck-check.json> --write`.
 
 Bans come from Scryfall's bulk card file, downloaded fresh each run, and Game Changers from the
 official list in `runner/brackets.py` (update it with each Wizards announcement, then run

@@ -1,8 +1,11 @@
 # Weekly deck check (runner/check.py): are the shipped decks still legal,
 # spawnable and true to their bracket, and are the services a spawn needs up?
 #
-# It changes no data. When it finds problems it opens (or updates) one issue
-# labelled "deck-check", so GitHub emails the repo owner; a clean run closes it.
+# It never changes main. When Archidekt authors relabel decks we copied
+# unchanged, it applies the new labels (runner/relabel.py) on the branch
+# deck-check/relabels for the owner to merge. When it finds problems or has
+# relabels ready, it opens (or updates) one issue labelled "deck-check", so
+# GitHub emails the repo owner; a clean run closes it.
 # The full report is attached to every run as the "deck-check" artifact.
 # A failed run (the check itself crashed) emails the owner too.
 name: Weekly deck check
@@ -19,7 +22,7 @@ on:
         default: quarter
 
 permissions:
-  contents: read
+  contents: write   # push the deck-check/relabels branch (never main)
   issues: write
   actions: write   # keepalive below
 
@@ -61,7 +64,29 @@ jobs:
             none) args="--no-upstream" ;;
             *)    args="" ;;
           esac
-          python3 runner/check.py $args
+          python3 runner/check.py --apply-relabels $args
+
+      # Relabels change data/decks.json; the rebuilt tablet data goes on a
+      # branch (rebuilt from main each run), never straight to main.
+      - name: Put relabels on a branch
+        id: relabels
+        run: |
+          if git diff --quiet -- data/decks.json; then
+            echo "count=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 tools/build_object.py
+          n=$(jq '.relabels.applied | length' reports/deck-check.json)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B deck-check/relabels
+          git add data/decks.json dist/
+          git commit -q -m "Follow $n Archidekt bracket relabel(s) from the weekly check" \
+            -m "Each deck's author changed its bracket label and our copy is still their exact list. Details: the run's report, $RUN_URL"
+          git push -f origin deck-check/relabels
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Keep the report
         if: always()
@@ -77,15 +102,25 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           problems=$(jq '.problems | length' reports/deck-check.json)
+          relabels="${{ steps.relabels.outputs.count || 0 }}"
           open=$(gh issue list --label deck-check --state open --json number -q '.[0].number')
-          if [ "$problems" -gt 0 ]; then
+          if [ "$problems" -gt 0 ] || [ "$relabels" -gt 0 ]; then
             gh label create deck-check --color d93f0b --description "Weekly deck check found problems" 2>/dev/null || true
-            { head -c 60000 reports/deck-check.md; printf '\n\n---\nRun: %s (full report in its deck-check artifact)\n' "$RUN_URL"; } > body.md
+            title="Weekly deck check: $problems problem(s)"
+            {
+              if [ "$relabels" -gt 0 ]; then
+                printf '**%s relabel(s) ready to merge.** Open the pull request: %s\n\n' "$relabels" \
+                  "${{ github.server_url }}/${{ github.repository }}/compare/main...deck-check/relabels?expand=1"
+                title="$title, $relabels relabel(s) to merge"
+              fi
+              head -c 60000 reports/deck-check.md
+              printf '\n\n---\nRun: %s (full report in its deck-check artifact)\n' "$RUN_URL"
+            } > body.md
             if [ -n "$open" ]; then
-              gh issue edit "$open" --body-file body.md
-              gh issue comment "$open" --body "Still $problems problem(s) as of $(date -u +%F): $RUN_URL"
+              gh issue edit "$open" --title "$title" --body-file body.md
+              gh issue comment "$open" --body "As of $(date -u +%F): $problems problem(s), $relabels relabel(s). $RUN_URL"
             else
-              gh issue create --title "Weekly deck check: $problems problem(s)" --label deck-check --body-file body.md
+              gh issue create --title "$title" --label deck-check --body-file body.md
             fi
           elif [ -n "$open" ]; then
             gh issue close "$open" --comment "Clean run on $(date -u +%F): $RUN_URL"

@@ -3284,7 +3284,10 @@
  "archidekt/8072213": "Make opponents discard and mill with attacks, then win by milling libraries with Bruvac the Grandiloquent.",
  "archidekt/8072228": "Attack with non-Humans to cheat Humans in for free, backed by fast mana and tutors for a quick combat kill.",
  "archidekt/81224": "Cast noncreature spells for flying Spirit tokens, sacrifice them for mana, and win with a big air force.",
- "archidekt/81234": "Attack to return creatures from the graveyard tapped and attacking, recurring big threats every combat.",
+ "archidekt/81234": {
+  "win": "Attack to return creatures from the graveyard tapped and attacking, recurring big threats every combat.",
+  "backup": "Cycle every card in your hand and announce that you are 'just getting warmed up'."
+ },
  "archidekt/8124706": {
   "backup": "Celebrate each new token type like you just caught a rare one.",
   "win": "Collect every differently named artifact token you can, then let the giant Gremlins trample in."

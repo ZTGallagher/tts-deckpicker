@@ -235,5 +235,29 @@ class Main(unittest.TestCase):
         self.assertEqual([n["kind"] for n in report["notes"]], ["review", "upstream"])
 
 
+    def test_apply_relabels_writes_decks_and_reports(self):
+        import relabel
+        decks = [{"id": "archidekt/1", "name": "A", "colors": "G", "bracket": 3, "list": "1 X"}]
+        note = {"kind": "upstream", "deck": "archidekt/1", "name": "A", "detail": "relabelled", "relabel": 2}
+        applied = [{"deck": "archidekt/1", "to": 2, "name": "A", "from": 3, "bracket_from": 3, "bracket_to": 2}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "decks.json"
+            path.write_text(json.dumps(decks))
+            with mock.patch.object(check, "REPORTS", Path(tmp)), mock.patch.object(check, "DECKS", path), \
+                    mock.patch.object(check, "PRECONS", Path(tmp) / "none.json"), \
+                    mock.patch.object(check, "check_upstream", lambda *a: [note]), \
+                    mock.patch.object(check, "check_rules", lambda *a: ([], [])), \
+                    mock.patch.object(check, "known_card_names", lambda: set()), \
+                    mock.patch.object(check, "check_card_table", lambda *a: []), \
+                    mock.patch.object(relabel, "apply_relabels",
+                                      lambda d, found: ([dict(d[0], bracket=2)], applied, [])), \
+                    mock.patch("sys.argv", ["check.py", "--no-services", "--no-scryfall", "--apply-relabels"]):
+                check.main()
+            self.assertEqual(json.loads(path.read_text())[0]["bracket"], 2)
+            report = json.loads((Path(tmp) / "deck-check.json").read_text())
+            self.assertEqual(report["relabels"]["found"], [{"deck": "archidekt/1", "to": 2}])
+            self.assertIn("author's label 3 -> 2: bracket 3 -> 2", (Path(tmp) / "deck-check.md").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

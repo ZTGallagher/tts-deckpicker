@@ -83,7 +83,7 @@ Strategy and vibe are **tags that filter inside a cell**, not cells of their own
 - Re-runs the bracket rules on every deck (bans from this week's Scryfall data, Game Changers from the official list in `runner/brackets.py`) and reports what's new since selection; precons that, as printed, hold cards banned since are a note.
 - Every card name must be in `dist/cards.txt`, or the backup spawner couldn't build it.
 - Live services: `tools/health.py` (feedback service, published data, importer) and a sample of image-mirror URLs.
-- Re-fetches every Archidekt deck and notes ones deleted, made private or edited upstream (our copy still spawns; only "Copy link" is affected), and ones whose owner changed the bracket label, saying when the new label is above ours.
+- Re-fetches every Archidekt deck and notes ones deleted, made private or edited upstream (our copy still spawns; only "Copy link" is affected), and ones whose owner changed the bracket label. When our copy is still the owner's exact list, the new label is followed, up or down but never below the rules' minimum (`runner/relabel.py`); the changes go on the branch `deck-check/relabels` for the owner to merge, never straight to `main`.
 - Recomputes every deck's bracket floor from current card and combo data: a deck newly below it (a combo Spellbook only just catalogued, a card added to the Game Changers) is a problem. `tests/python/test_data_integrity.py` checks the same floor offline, from each deck's stored Spellbook check, so a deck below the rules can't ship.
 - Problems open or update one `deck-check` issue (GitHub emails the owner); a clean run closes it. The workflow re-enables itself each run so GitHub's 60-day inactivity rule never switches it off.
 
