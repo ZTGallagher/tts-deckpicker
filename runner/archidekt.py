@@ -279,14 +279,17 @@ def archidekt_flags(c: dict) -> list[str]:
     get these as review notes; a real deck labelled two brackets too low, a
     two-card combo in a 'casual' deck, or a 'cEDH' deck Spellbook rates as
     Exhibition/Core is more likely mislabelled than unusual."""
+    # Two-card combos, Game Changers and the rest are the official rules'
+    # job (discover.apply_bracket_rules moves the deck up for them). These
+    # compare the owner's label with Spellbook's estimate: far too low, or a
+    # high label on a deck Spellbook rates as casual.
     b, sb, out = c["bracket"], c.get("spellbook") or {}, []
+    declared = c.get("bracket_declared", b)
     mb = sb.get("min_bracket")
     if mb and mb >= b + 2:
-        out.append(f"declared bracket {b}, Spellbook {sb.get('tag_name')} (bracket {mb}+)")
-    if b <= 2 and sb.get("two_card_combos"):
-        out.append(f"two-card combo in declared bracket {b}: " + "; ".join(sb.get("two_card_examples") or []))
-    if b >= 4 and sb.get("tag") in ("E", "C"):
-        out.append(f"declared bracket {b}, Spellbook {sb.get('tag_name')}")
+        out.append(f"bracket {b}, Spellbook {sb.get('tag_name')} (bracket {mb}+)")
+    if declared >= 4 and sb.get("tag") in ("E", "C"):
+        out.append(f"declared bracket {declared}, Spellbook {sb.get('tag_name')}")
     return out
 
 

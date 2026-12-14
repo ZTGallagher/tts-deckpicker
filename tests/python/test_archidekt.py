@@ -177,10 +177,13 @@ class ArchidektFlags(unittest.TestCase):
             return ar.archidekt_flags({"bracket": b, "spellbook": sb})
         self.assertEqual(flags(2, min_bracket=3, tag_name="Powerful"), [])
         self.assertTrue(flags(1, min_bracket=3, tag_name="Powerful"))
-        self.assertTrue(flags(2, two_card_combos=1, two_card_examples=["A + B"]))
-        self.assertEqual(flags(3, two_card_combos=1, two_card_examples=["A + B"]), [])
+        # Two-card combos are the bracket rules' job (they move the deck up).
+        self.assertEqual(flags(2, two_card_combos=1, two_card_examples=["A + B"]), [])
         self.assertTrue(flags(4, tag="C", tag_name="Core"))
         self.assertEqual(flags(4, tag="P", tag_name="Powerful"), [])
+        # "Too weak for its label" goes by the owner's label, not where the rules moved it.
+        moved = {"bracket": 4, "bracket_declared": 2, "spellbook": {"tag": "E", "tag_name": "Exhibition"}}
+        self.assertEqual(ar.archidekt_flags(moved), [])
 
     def test_tag_slug(self):
         self.assertEqual(ar.tag_slug("  +1/+1 Counters! "), "1-1-counters")

@@ -163,6 +163,7 @@ class Estimator:
         return {
             "id": v["id"],
             "cards": [c[0] for c in v["cards"]],
+            "total": sum(q for _, q, _, _ in v["cards"]),
             "relevant": relevant, "borderline": borderline,
             "definitely_two": definitely_two, "arguably_two": arguably_two, "speed": speed,
             "mld": any(MASS_LAND_DENIAL.search(n) for n in names),
@@ -220,7 +221,12 @@ class Estimator:
             tag = "E"
 
         relevant = [x for x in combos if x["relevant"]]
-        two = [x for x in relevant if x["definitely_two"]]
+        # Spellbook's own "two-card" (commanders don't count; a needed starting
+        # event can make it "arguably" more) feeds its tag above. The official
+        # bracket rule is simpler: two cards in all, commander included, that
+        # make a loop, lock or win, which is what two_card_combos counts.
+        two_spellbook = [x for x in relevant if x["definitely_two"]]
+        two = [x for x in relevant if x["total"] == 2]
         spells = [(c["mv"], q) for _, q, c in flagged if c["mv"] is not None and not c.get("land")]
         avg_mv = round(sum(m * q for m, q in spells) / max(1, sum(q for _, q in spells)), 2)
         return {
@@ -234,6 +240,7 @@ class Estimator:
             "combos": len(relevant),
             "two_card_combos": len(two),
             "two_card_examples": [" + ".join(x["cards"]) for x in two[:3]],
+            "spellbook_two_card": len(two_spellbook),
             "fastest_combo": max([x["speed"] for x in relevant], default=0),
             "unknown_cards": unknown,
             "avg_mv": avg_mv,

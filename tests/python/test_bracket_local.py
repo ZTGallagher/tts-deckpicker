@@ -23,6 +23,7 @@ CARDS = [
     card("Slow A", mv=3), card("Slow B", mv=3), card("Lock A", mv=2), card("Lock B", mv=2),
     card("Fire // Ice", mv=2), card("Delver of Secrets // Insectile Aberration", mv=1),
     card("Cmd Piece", mv=3), card("Other Piece", mv=2),
+    card("Mik", mv=4), card("Zealot", mv=2), card("Belcher", mv=6),
 ]
 INDEX = {c["name"].lower(): c for c in CARDS}
 INDEX["fire"] = INDEX["fire // ice"]
@@ -42,6 +43,7 @@ VARIANTS = [
     variant("with-cmd", [("Cmd Piece", True), ("Other Piece", False)], mv=5),
     variant("templ", [("Grizzly Bears", False)], templates=[[1, ["B"], False]], mv=0),
     variant("split", [("Fire", False), ("Delver of Secrets", False)], features=(("Win the game", "C"),), mv=10),
+    variant("cmd-three", [("Mik", True), ("Zealot", False), ("Belcher", False)], mv=6),
 ]
 
 FILL = [("Forest", 35), ("Grizzly Bears", 1)]
@@ -117,6 +119,15 @@ class Estimate(unittest.TestCase):
         self.assertEqual(in_zone["tag"], "P")
         in_deck = self.run_est([("Cmd Piece", 1), ("Other Piece", 1)])
         self.assertEqual(in_deck["combos"], 0, "a must-be-commander piece in the 99 doesn't enable the combo")
+
+    def test_two_card_counts_the_commander(self):
+        """The official rule counts every card, commander included: commander +
+        one card is a two-card combo, commander + two cards is not (Spellbook's
+        own 'two-card' leaves the commander out)."""
+        r = self.est.estimate([("Cmd Piece", 1)], FILL + [("Other Piece", 1)])
+        self.assertEqual((r["two_card_combos"], r["two_card_examples"]), (1, ["Cmd Piece + Other Piece"]))
+        r = self.est.estimate([("Mik", 1)], FILL + [("Zealot", 1), ("Belcher", 1)])
+        self.assertEqual((r["combos"], r["two_card_combos"]), (1, 0))
 
     def test_template_combos_are_skipped(self):
         self.assertNotIn("templ", [self.est.variants[i]["id"] for ids in self.est.by_card.values() for i in ids])

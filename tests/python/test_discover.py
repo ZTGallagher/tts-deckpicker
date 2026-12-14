@@ -112,6 +112,33 @@ def sb(**kw):
     return base
 
 
+class ApplyBracketRules(unittest.TestCase):
+    def c(self, bracket, **sbkw):
+        return {"id": "archidekt/1", "bracket": bracket, "spellbook": sb(**sbkw)}
+
+    def test_moves_up_and_keeps_the_label(self):
+        c = dv.apply_bracket_rules(self.c(2, two_card_combos=1, two_card_examples=["A + B"]))
+        self.assertEqual((c["bracket"], c["bracket_declared"]), (4, 2))
+        self.assertIn("two-card combo", c["bracket_rules"][0])
+
+    def test_never_moves_down(self):
+        c = dv.apply_bracket_rules(self.c(4))
+        self.assertEqual(c["bracket"], 4)
+        self.assertNotIn("bracket_declared", c)
+
+    def test_back_to_the_label_when_the_reason_goes(self):
+        c = dv.apply_bracket_rules(dict(self.c(4), bracket_declared=3, bracket_rules=["old"]))
+        self.assertEqual((c["bracket"], c.get("bracket_rules")), (3, None))
+
+    def test_new_decks_are_filed_by_the_rules(self):
+        c = cand("x", "A", bracket=2, edhrec_top_tags=[], salt=1)
+        c["spellbook"] = sb(game_changers=["Rhystic Study"])
+        c["size"], c["commanders"] = 100, ["A"]
+        dv.check_candidate(c)
+        self.assertEqual((c["bracket"], c["bracket_declared"]), (3, 2))
+        self.assertEqual(c["flags"], [])
+
+
 class BracketFlags(unittest.TestCase):
     def c(self, bracket=2, size=100, commanders=("A",), id_="archidekt/1", **sbkw):
         return {"id": id_, "bracket": bracket, "size": size, "commanders": list(commanders), "spellbook": sb(**sbkw)}

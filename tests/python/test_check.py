@@ -78,6 +78,16 @@ class Upstream(unittest.TestCase):
                            if not c["card"]["oracleCard"]["name"].startswith("Kessig Prowler")]
         self.assertIn("+0 / -1", check.upstream_change(self.ours, theirs))
 
+    def test_relabelled(self):
+        ours = dict(self.ours, bracket=3, bracket_declared=2)   # the rules moved it up
+        self.assertIsNone(check.upstream_change(ours, fixture_deck()))   # fixture: still 2
+        theirs = dict(fixture_deck(), edhBracket=4)
+        out = check.upstream_change(ours, theirs)
+        self.assertIn("relabelled it bracket 2 -> 4 (ours: 3)", out)
+        self.assertIn("above ours", out)
+        theirs["edhBracket"] = 3
+        self.assertNotIn("above ours", check.upstream_change(ours, theirs))
+
     def test_fetch_errors(self):
         decks = [dict(self.ours, id="archidekt/1", source_type="archidekt"),
                  dict(self.ours, id="archidekt/2", source_type="archidekt"),

@@ -219,6 +219,10 @@ def spellbook_check(commanders, cards):
             remote = None
     out = dict(remote or local)
     out["local_tag"] = local["tag"]
+    # Two-card combos by the official rule (bracket_local.estimate), whichever
+    # source gave the tag.
+    out["two_card_combos"] = local["two_card_combos"]
+    out["two_card_examples"] = local["two_card_examples"]
     out["avg_mv"] = local["avg_mv"]
     out["unknown_cards"] = local["unknown_cards"]
     out["min_bracket"] = SPELLBOOK_MIN_BRACKET.get(out["tag"])
@@ -447,7 +451,27 @@ def archidekt_candidate(ident, b, result, deck, parsed, cmd, salt, use_spellbook
     return c
 
 
+def apply_bracket_rules(c):
+    """Move a deck up to the lowest bracket the official rules allow for its
+    cards (runner/brackets.py), never down. The source's label stays in
+    `bracket_declared` once a deck has moved; `bracket_rules` says why.
+    Sources lag rule changes (Archidekt owners rarely relabel, EDHREC's
+    buckets are its own), so the rules, not the label, have the last word."""
+    sb = c.get("spellbook") or {}
+    if not sb or "error" in sb:
+        return c
+    declared = c.get("bracket_declared", c["bracket"])
+    least, why = brackets.floor([(n, 1) for n in sb.get("game_changers", [])], sb)
+    if least > declared:
+        c["bracket_declared"], c["bracket"], c["bracket_rules"] = declared, least, why
+    else:
+        c["bracket"] = declared
+        c.pop("bracket_rules", None)
+    return c
+
+
 def check_candidate(c):
+    apply_bracket_rules(c)
     c["flags"], c["review"] = bracket_flags(c)
     c["flags"] += c.pop("pre_flags", [])
     if c["source_type"] != "edhrec-average":
@@ -525,14 +549,14 @@ def harvest_archidekt(cells, by_cell, salt, args, log, now):
                 continue
             real = parsed["identity"]
             db = deck.get("edhBracket") or b
-            if (real, db) not in wanted:
-                continue  # an identity/bracket outside this run
             names = [x for x, _ in parsed["commanders"]]
             c = check_candidate(archidekt_candidate(real, db, r, deck, parsed, ranks.lookup(real, names), salt,
                                                     not args.no_spellbook, t, now))
+            if (real, c["bracket"]) not in wanted:
+                continue  # an identity/bracket outside this run, after the rules moved it
             out.append(c)
-            by_cell[(real, db)].append(c)
-            if not c["flags"] and (real, db) == (ident, b):
+            by_cell[(real, c["bracket"])].append(c)   # the bracket the rules put it in
+            if not c["flags"] and (real, c["bracket"]) == (ident, b):
                 ck = tuple(sorted(names))
                 good[t].add(ck)
                 per_cmd[ck] += 1
@@ -559,9 +583,9 @@ def fill_from_edhrec_deeper(cells, by_cell, salt, args, log):
             cutoff = sorted(c["num_decks"] for c in cmds)[len(cmds) // 4]
         for cmd in cmds:
             for c in harvest_commander(ident, cmd, args.min_decks, salt, not args.no_spellbook):
+                check_candidate(c)
                 if c["bracket"] in brackets and c["id"] not in have_ids:
                     c["niche"] = cmd["num_decks"] <= cutoff and len(cmds) >= 4
-                    check_candidate(c)
                     out.append(c)
                     by_cell[(ident, c["bracket"])].append(c)
         log(f"  edhrec deeper {ident or 'C'}: {sum(1 for c in out if c['colors'] == ident)} candidates")

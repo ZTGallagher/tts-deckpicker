@@ -35,27 +35,19 @@ def rebracket(deck: dict) -> tuple[int, list[str], dict]:
     """(new bracket, reasons, fresh Spellbook check) for one deck."""
     cmds, cards = parse_list(deck.get("list", ""))
     sb = dv.spellbook_check(cmds, cards)
-    least, why = brackets.floor(cmds + cards, sb)
-    declared = deck.get("bracket_declared", deck["bracket"])
-    return max(declared, least), (why if least > declared else []), sb
+    d = dv.apply_bracket_rules({**deck, "spellbook": sb})
+    return d["bracket"], d.get("bracket_rules") or [], sb
 
 
 def apply(deck: dict) -> dict:
-    """The deck with its bracket, Spellbook check and flags redone."""
-    new, why, sb = rebracket(deck)
-    d = dict(deck)
-    if new != d.get("bracket_declared", d["bracket"]):
-        d.setdefault("bracket_declared", d["bracket"])
-        d["bracket_rules"] = why
-    else:
-        d.pop("bracket_rules", None)
-    d["bracket"], d["spellbook"] = new, sb
-    cmds, cards = parse_list(d.get("list", ""))
-    c = {**d, "size": sum(q for _, q in cmds) + sum(q for _, q in cards)}
-    hard, review = dv.bracket_flags(c)
-    if d.get("source_type") == "archidekt":
-        hard += dv.archidekt.archidekt_flags(c)
-    d["flags"], d["review"] = hard, review
+    """The deck with its Spellbook check, bracket and flags redone, the same
+    way discover.check_candidate does for a new deck. Vibes are kept: shipped
+    decks' vibes are curated, and check_candidate would derive them afresh."""
+    cmds, cards = parse_list(deck.get("list", ""))
+    d = {**deck, "spellbook": dv.spellbook_check(cmds, cards),
+         "size": sum(q for _, q in cmds) + sum(q for _, q in cards)}
+    dv.check_candidate(d)
+    d["vibes"] = deck.get("vibes", d.get("vibes"))
     return d
 
 

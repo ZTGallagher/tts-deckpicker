@@ -225,9 +225,15 @@ def upstream_change(deck: dict, fetched: dict | None) -> str | None:
     mine = {n for n, _ in ours_c + ours}
     theirs = {n for n, _ in parsed["commanders"] + parsed["cards"]}
     added, removed = theirs - mine, mine - theirs
-    if not added and not removed:
-        return None
-    return f"edited on Archidekt since our copy: +{len(added)} / -{len(removed)} cards"
+    changes = []
+    if added or removed:
+        changes.append(f"edited on Archidekt since our copy: +{len(added)} / -{len(removed)} cards")
+    # The owner's label when we copied the deck (before the rules moved it).
+    label, now = deck.get("bracket_declared", deck.get("bracket")), fetched.get("edhBracket")
+    if label and now and now != label:
+        changes.append(f"owner relabelled it bracket {label} -> {now} (ours: {deck.get('bracket')})"
+                       + ("; worth a look, the owner now rates it above ours" if now > deck.get("bracket", 0) else ""))
+    return "; ".join(changes) or None
 
 
 def upstream_group(deck_id: str, groups: int) -> int:

@@ -69,7 +69,7 @@ class Rebracket(unittest.TestCase):
             return rebracket.rebracket(deck)
 
     def test_moves_up_to_the_floor(self):
-        new, why, _ = self.run_one(self.deck(2, ["Mox Opal"]))
+        new, why, _ = self.run_one(self.deck(2, ["Mox Opal"]), game_changers=["Mox Opal"])
         self.assertEqual(new, 4)
         self.assertTrue(why)
 

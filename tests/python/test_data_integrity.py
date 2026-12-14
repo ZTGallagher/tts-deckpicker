@@ -11,8 +11,10 @@ from pathlib import Path
 
 from .helpers import LUAJIT, ROOT, lua_eval_dump, py_dump
 
+import brackets
 import build_object as bo
 import discover as dv
+from check import parse_list as parse_cards
 import averages as av
 
 DATA = ROOT / "data"
@@ -70,6 +72,27 @@ class Decks(unittest.TestCase):
         self.assertEqual(sorted(set(cells) - expected), [], "decks outside the 32 x 5 grid")
         thin = {k: n for k, n in cells.items() if n < MIN_PER_CELL}
         self.assertEqual(thin, {}, f"cells under {MIN_PER_CELL} decks")
+
+    def test_no_deck_below_its_bracket_rules(self):
+        """Every deck meets the official bracket rules for its bracket. Game
+        Changers and fast mana are recomputed from the list; combo, extra-turn
+        and land-denial findings come from the deck's stored Spellbook check
+        (fix: python3 runner/rebracket.py --write)."""
+        stale, low, down = [], [], []
+        for d in self.decks:
+            sb = d.get("spellbook") or {}
+            if sb.get("rules") != brackets.RULES_DATE:
+                stale.append(d["id"])
+                continue
+            cmds, cards = parse_cards(d["list"])
+            least, why = brackets.floor(cmds + cards, sb)
+            if d["bracket"] < least:
+                low.append(f'{d["id"]}: bracket {d["bracket"]}, rules say {least}+ ({"; ".join(why)})')
+            if d.get("bracket_declared", d["bracket"]) > d["bracket"]:
+                down.append(d["id"])
+        self.assertEqual(stale, [], f"Spellbook checks from before the {brackets.RULES_DATE} rules")
+        self.assertEqual(low, [], "decks below the bracket rules")
+        self.assertEqual(down, [], "decks moved below their source's label")
 
     def test_deck_fields(self):
         brackets = {int(b) for b in self.tax["brackets"]}
