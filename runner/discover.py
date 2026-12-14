@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import brackets  # noqa: E402
 from net import HTTPError, is_cached, request_json  # noqa: E402
 import archidekt  # noqa: E402
 
@@ -221,6 +222,13 @@ def spellbook_check(commanders, cards):
     out["avg_mv"] = local["avg_mv"]
     out["unknown_cards"] = local["unknown_cards"]
     out["min_bracket"] = SPELLBOOK_MIN_BRACKET.get(out["tag"])
+    # Game Changers from the official list (runner/brackets.py): Spellbook's and
+    # Scryfall's flags follow official updates late, and only the official list
+    # has the Permanent Fast Mana category.
+    every = list(commanders) + list(cards)
+    out["game_changers"] = brackets.game_changers(every)
+    out["fast_mana"] = [n for n in out["game_changers"] if brackets.is_fast_mana(n)]
+    out["rules"] = brackets.RULES_DATE
     return out
 
 
@@ -251,19 +259,14 @@ def bracket_flags(c):
     if "error" in sb:
         review.append("spellbook check failed")
         return hard, review
-    gc = len(sb.get("game_changers", []))
     if sb.get("banned"):
         hard.append("banned: " + ", ".join(sb["banned"]))
-    if b <= 2 and gc:
-        hard.append(f"{gc} Game Changer(s) in bracket {b}: " + ", ".join(sb["game_changers"]))
-    if b == 3 and gc > 3:
-        hard.append(f"{gc} Game Changers in bracket 3 (max 3)")
-    if b <= 3 and sb.get("two_card_combos"):
-        review.append(f"two-card combo in bracket {b}: " + "; ".join(sb["two_card_examples"]))
-    if b <= 3 and sb.get("mass_land_denial"):
-        review.append("land denial below bracket 4: " + ", ".join(sb["mass_land_denial"]))
-    if b <= 2 and sb.get("extra_turns"):
-        review.append(f"extra turns in bracket {b}: " + ", ".join(sb["extra_turns"]))
+    # The official rules (runner/brackets.py), given the deck's cards: anything
+    # here means the deck's bracket is below the rules' floor.
+    cards = [(n, 1) for n in sb.get("game_changers", [])]
+    least, why = brackets.floor(cards, sb)
+    if least > b:
+        hard += [f"bracket {b} breaks the {brackets.RULES_DATE} rules: {w}" for w in why]
     mb = sb.get("min_bracket")
     if mb and mb > b:
         review.append(f"Spellbook tag {sb['tag_name']} (suggests bracket {mb}+)")

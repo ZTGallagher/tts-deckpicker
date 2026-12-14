@@ -282,3 +282,12 @@ class Thumbnail(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BracketChart(unittest.TestCase):
+    def test_chart_is_in_the_repo_and_the_tablet(self):
+        name = bo.BRACKET_CHART.rsplit("/", 1)[1]
+        self.assertTrue((bo.ROOT / "assets" / name).exists(), name)
+        self.assertIn(bo.BRACKET_CHART, (bo.ROOT / "src" / "deckpicker.lua").read_text(),
+                      "the tablet's built-in chart is the one version.json names")
+

@@ -296,6 +296,7 @@
  "archidekt/11936782": "Gain life with flying lifelink each turn to put counters on another creature, and use stax pieces to slow opponents down.",
  "archidekt/11938831": "Make Clues, tutor for pieces, and win with a combo like Kiki-Jiki and Felidar Guardian while stax slows the table.",
  "archidekt/11960065": "Equip Slicer with swords and axes, give it double strike, and win by hitting hard and fast with a voltron attacker.",
+ "archidekt/11973648": "Flood the board with vampire tokens from Edgar, pump them with anthems, and drain the table with Blood Artist, Sanguine Bond and Exquisite Blood.",
  "archidekt/11979086": "Make Eggs to ramp into creatures, tutor with Natural Order, and win with Seedborn Muse and a huge board.",
  "archidekt/11987748": "Fast mana into an attack with doubled triggers, using Mardu Siegebreaker and Éomer to power through.",
  "archidekt/11994078": "Attack with a trampling prowess commander to make Monk tokens, and cast cheap spells to pump the whole team.",
@@ -2379,6 +2380,7 @@
  "archidekt/3738416": "Make tokens to draw cards with a double striker, and loop Ashnod's Altar with Elspeth for an infinite combo.",
  "archidekt/3749216": "Stack counters and shield counters on Perrie and your team, then attack with big creatures that are hard to remove.",
  "archidekt/3773876": "Make all your creatures Forests, ramp with huge land counts, and win with the Ashaya and Magus of the Candelabra combo.",
+ "archidekt/3784234": "Poison everyone with infect creatures while Atraxa proliferates each end step, behind counterspells; Prologue to Phyresis with Expansion Algorithm ends it fast.",
  "archidekt/3799031": "Cast lots of artifacts to surveil and reanimate a creature each turn, and sacrifice them for drain and value.",
  "archidekt/3805518": "Mill four on entry, recast a Zombie from the graveyard every turn, and ramp with Field of the Dead into a big Zombie army.",
  "archidekt/3819248": "Recast your commander to keep growing it, then add counters and big green creatures to win in combat.",
@@ -3601,6 +3603,10 @@
   "win": "Cast the Doctor, become whichever Doctor you milled, and double every Doctor trigger with Clara along for the ride."
  },
  "edhrec-avg/thrasios-triton-hero-tymna-the-weaver/upgraded": "Draw with Tymna after combat, sink spare mana into Thrasios, and grind out the table with Atraxa and Teferi.",
+ "edhrec-avg/yidris-maelstrom-wielder/exhibition": {
+  "win": "Cast spells after Yidris connects to cascade into free ones, and win with whatever chaos the cascades turn up.",
+  "backup": "Narrate each cascade like a sports commentator calling a photo finish."
+ },
  "precon/40k/forces-of-the-imperium": "Give creatures +1/+0 and vigilance, tap blockers, and swing with a wide army of Space Marines and tokens.",
  "precon/40k/necron-dynasties": "Attack with your flyer to mill and put artifact creatures straight onto the battlefield, then overwhelm with a Necron army.",
  "precon/40k/the-ruinous-powers": "Play the chaos precon: hit players to turn on cascade, then let free spells and Chaos Marines finish them.",

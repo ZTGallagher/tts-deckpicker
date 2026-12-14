@@ -67,7 +67,7 @@ local contract = {}   -- request bodies the worker's tests check against its val
 test('loads the embedded data', function()
   local h = tablet()
   local s = h.env.dpState()
-  eq(s.pool, 2297, 'decks')
+  eq(s.pool, 2300, 'decks')
   eq(s.precons, 178, 'precons')
   eq(s.source, 'embedded', 'data source')
   ok(s.current, 'a deck is selected on load')
@@ -715,7 +715,7 @@ test('picker: clear, reset, and save/load of the commander filter', function()
   eq(h2.env.dpState().matches, h.env.dpState().matches, 'same matches after load')
   h.click('onClearCommander', 'White')
   ok(h.label('onColor_W'), 'colors back after clearing')
-  eq(h.env.dpState().matches, 2297, 'all decks match again')
+  eq(h.env.dpState().matches, 2300, 'all decks match again')
   pickCommander(h, key:sub(1, 8), key)
   h.click('onResetFilters', 'White')
   ok(h.label('onColor_W'), 'Reset clears the commander too')
@@ -775,6 +775,34 @@ test('online data: same version downloads nothing', function()
   eq(h.env.dpState().source, 'embedded', 'data source')
 end)
 
+test('bracket chart: the built-in one, or the one version.json names', function()
+  local h, req = onlineTablet()
+  local url = h.assets and h.assets[1] and h.assets[1].url
+  ok(url and url:match('^https://raw%.githubusercontent%.com/.+/bracket%-chart%-.+%.png$'), 'built-in chart: ' .. tostring(url))
+  local info = json.decode(readFile('dist/version.json'))
+  eq(info.chart, url, 'version.json names the built-in chart')
+  info.chart = 'https://example.com/bracket-chart-2027.png'
+  h.respond(req, 200, json.encode(info))
+  eq(h.assets[1].url, 'https://example.com/bracket-chart-2027.png', 'a newer chart is drawn')
+  ok(h.xml and h.xml:find('bracketChart', 1, true), 'the chart image is in the UI')
+end)
+
+test('bracket rules note under the title', function()
+  local h = tablet()
+  local found
+  for _, b in ipairs(h.env.self.getButtons()) do
+    if b.label == "Dec 14 '26 brackets" then found = b end
+  end
+  ok(found, 'the note is on the front')
+  ok(found.tooltip and found.tooltip:find('December 14, 2026', 1, true), 'its tooltip spells it out')
+end)
+
+test('bracket names: new names, old EDHREC page names', function()
+  local src = readFile('src/deckpicker.lua')
+  ok(src:find("'Exhibition', 'Battlecruiser', 'Clash', 'High%-Power', 'Unlimited'"), 'December 2026 names')
+  ok(src:find("'exhibition', 'core', 'upgraded', 'optimized', 'cedh'"), 'EDHREC slugs unchanged')
+end)
+
 test('online data: a newer version replaces the built-in data', function()
   local o = changedOnline()
   local h, req = onlineTablet()
@@ -784,7 +812,7 @@ test('online data: a newer version replaces the built-in data', function()
   h.respond(h.find('avg.min.json'), 200, readFile('dist/avg.min.json'))
   local s = h.env.dpState()
   eq(s.source, 'online', 'data source')
-  eq(s.pool, 2296, 'decks (one removed upstream)')
+  eq(s.pool, 2299, 'decks (one removed upstream)')
   eq(h.env.dpSelectId({ id = o.removed }), nil, 'the removed deck is gone')
   h.env.dpSelectId({ id = o.renamed })
   has(h.screen(), 'Renamed Online', 'the renamed deck shows its new name')
@@ -815,7 +843,7 @@ test('online data: a failed or short download keeps the built-in data', function
   h.respond(h.find('precons.min.json'), 500, 'oops')
   h.respond(h.find('avg.min.json'), 200, readFile('dist/avg.min.json'))
   eq(h.env.dpState().source, 'embedded', 'after a failed file')
-  eq(h.env.dpState().pool, 2297, 'decks after a failed file')
+  eq(h.env.dpState().pool, 2300, 'decks after a failed file')
   -- A file arrives cut short (fewer decks than version.json promises).
   h, req = onlineTablet()
   o.info.decks = o.info.decks + 50

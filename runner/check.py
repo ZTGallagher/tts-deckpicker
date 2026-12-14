@@ -124,10 +124,11 @@ def oracle_cards(path: Path):
 
 
 def apply_scryfall(cards: dict, oracle) -> int:
-    """Overwrite each card's Game Changer and ban flags in the estimator's card
-    index (Commander Spellbook's, cached up to 30 days) with this week's Scryfall
-    data, and add cards Spellbook doesn't know yet. Bans and the Game Changer
-    list are what change between runs; the other flags (extra turns, land
+    """Overwrite each card's ban flag in the estimator's card index (Commander
+    Spellbook's, cached up to 30 days) with this week's Scryfall data and its
+    Game Changer flag with the official list (runner/brackets.py), and add
+    cards Spellbook doesn't know yet. Bans and the Game Changer list are what
+    change between runs; the other flags (extra turns, land
     denial) come from Spellbook and rarely do.
 
     Only Scryfall's "banned" makes a card illegal here: "not_legal" also covers
@@ -135,6 +136,7 @@ def apply_scryfall(cards: dict, oracle) -> int:
     over another card's face name ("Bind" vs the joke card "Bind // Liberate").
     Returns how many entries changed or were added."""
     import bracket_local
+    import brackets
     key = bracket_local._key
     exact, faces = {}, {}
     for c in oracle:
@@ -147,7 +149,7 @@ def apply_scryfall(cards: dict, oracle) -> int:
     changed = 0
     for k, c in list(exact.items()) + [(k, c) for k, c in faces.items() if k not in exact]:
         status = (c.get("legalities") or {}).get("commander")
-        gc = bool(c.get("game_changer"))
+        gc = brackets.is_game_changer(c["name"])   # the official list, not Scryfall's (late) flag
         entry = cards.get(k)
         if entry is None:
             cards[k] = {"name": c["name"], "gc": gc, "et": False, "mld": False, "legal": status != "banned",

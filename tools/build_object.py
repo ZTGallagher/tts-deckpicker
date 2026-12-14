@@ -273,7 +273,8 @@ def write_online(per_cell: int = 0) -> dict:
     write_min([trim_deck(d) for d in decks], out / "decks.min.json")
     write_min([trim_precon(p) for p in precons], out / "precons.min.json")
     write_min([{"id": k, "slug": v[0], "lists": v[1]} for k, v in sorted(avg.items())], out / "avg.min.json")
-    info = {"version": data_version(), "decks": len(decks), "precons": len(precons), "avg": len(avg)}
+    info = {"version": data_version(), "decks": len(decks), "precons": len(precons), "avg": len(avg),
+            "chart": BRACKET_CHART}
     (out / "version.json").write_text(json.dumps(info) + "\n", encoding="utf-8")
     return info
 
@@ -382,6 +383,9 @@ def data_version() -> str:
 OUT = ROOT / "dist" / "DeckPicker.json"
 # The Saved Objects thumbnail: TTS shows <name>.png beside <name>.json (256x256),
 # a question mark without one. Made from assets/thumbnail.svg by tools/thumbnail.swift.
+# The bracket chart tablets draw on their underside (served from this repo).
+# A new chart gets a new file name: TTS caches images by URL.
+BRACKET_CHART = "https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/assets/bracket-chart-2026-12-14.png"
 THUMBNAIL = ROOT / "assets" / "DeckPicker.png"
 
 SAVED_OBJECT_DIRS = [

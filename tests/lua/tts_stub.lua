@@ -203,7 +203,7 @@ function M.load(source, opts)
   function self.getGUID() return 'dptest' end
   self.UI = {
     setXml = function(x) h.xml = x end,
-    setCustomAssets = function() end,
+    setCustomAssets = function(a) h.assets = a end,
   }
 
   -- opts.world: one table shared by several tablets (Global vars, piles on the

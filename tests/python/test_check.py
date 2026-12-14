@@ -39,7 +39,7 @@ class Rules(unittest.TestCase):
     def test_known_flags_are_not_new(self):
         sb = {"game_changers": ["Rhystic Study"], "banned": [], "tag": "C", "tag_name": "Core", "min_bracket": 2}
         hard, _ = check.rule_findings(self.deck(), sb)
-        self.assertEqual(hard, ["1 Game Changer(s) in bracket 2: Rhystic Study"])
+        self.assertEqual(hard, ["bracket 2 breaks the 2026-12-14 rules: Game Changer: Rhystic Study"])
         hard, _ = check.rule_findings(self.deck(flags=hard), sb)
         self.assertEqual(hard, [], "a flag the deck already carried isn't reported again")
 

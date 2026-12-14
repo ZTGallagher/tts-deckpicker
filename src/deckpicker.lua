@@ -21,7 +21,7 @@
 -- deck wins.
 -- https://github.com/ZTGallagher/tts-deckpicker
 
-local VERSION = '0.2.0'
+local VERSION = '0.3.0'
 
 -- Every log line also goes to a short in-memory history (dpLog), so a test
 -- driver can read what happened between its calls.
@@ -36,7 +36,12 @@ function dpLog() return logHistory end
 local IMPORTER_URL = 'https://importer.rikrassen.com/build'
 -- Wizards' Commander Brackets chart (1532x1016), drawn on the tablet's underside.
 -- Our own Steam Cloud upload (TTS Modding > Cloud Manager).
-local BRACKET_CHART_URL = 'https://steamusercontent-a.akamaihd.net/ugc/16965555169190118776/A56AD7DD078A661D2438AA438B4289F975D8B66D/'
+-- The official bracket chart (Commander Brackets beta, December 14, 2026), drawn
+-- on the tablet's underside. The online version.json can name a newer one, so
+-- saved tablets pick up a chart change like any data update. A new chart gets a
+-- new file name: TTS caches images by URL.
+local BRACKET_CHART_URL = 'https://raw.githubusercontent.com/ZTGallagher/tts-deckpicker/main/assets/bracket-chart-2026-12-14.png'
+local drawBracketChart   -- defined beside onLoad; checkOnlineData uses it too
 -- The importer server checks this to decide which response format to send.
 local IMPORTER_CLIENT_VERSION = 'v0.11.0'
 
@@ -84,7 +89,14 @@ local IDENTITY_NAMES = {
   WUBG = 'Witch-Maw', WUBRG = 'Five-Color',
 }
 
-local BRACKET_NAMES = { 'Exhibition', 'Core', 'Upgraded', 'Optimized', 'cEDH' }
+local BRACKET_NAMES = { 'Exhibition', 'Battlecruiser', 'Clash', 'High-Power', 'Unlimited' }
+-- Which official bracket rules the decks were sorted by, shown under the title.
+local BRACKET_RULES_NOTE = "Dec 14 '26 brackets"
+local BRACKET_RULES_TIP = 'Updated for the Commander Brackets update of December 14, 2026:\n'
+  .. 'Exhibition, Battlecruiser, Clash, High-Power, Unlimited.\nThe chart is on the back of this tablet.'
+-- EDHREC's average-deck pages still use the bracket names from before the
+-- December 2026 update.
+local EDHREC_BRACKET_SLUGS = { 'exhibition', 'core', 'upgraded', 'optimized', 'cedh' }
 
 -- Fallback vocab; replaced by the taxonomy in the embedded data when present.
 local STRATEGIES = {}   -- { {key=, label=}, ... }
@@ -1090,6 +1102,7 @@ end
 
 local function renderTabs()
   label('DECK PICKER', -3.95, ROW_Z.tabs, 0.36, C.title, 'v' .. VERSION)
+  label(BRACKET_RULES_NOTE, -3.95, ROW_Z.tabs + 0.36, 0.16, C.title, BRACKET_RULES_TIP)
   local tabs = { { 'picker', 'Picker' }, { 'precons', 'Precons' }, { 'recent', 'Recent' }, { 'feedback', 'Feedback' } }
   for i, t in ipairs(tabs) do
     button('onTab_' .. t[1], t[2], -1.55 + (i - 1) * 1.8, ROW_Z.tabs, 1.7, 0.5, 0.22,
@@ -1990,7 +2003,7 @@ local function showAverage(file, key, colors, from)
   if not l then return false end
   local b = tonumber(key:match('^b(%d)$'))
   local theme = key:match('^t:(.+)$')
-  local path = (b and ('/' .. BRACKET_NAMES[b]:lower())) or (theme and ('/' .. theme)) or ''
+  local path = (b and ('/' .. EDHREC_BRACKET_SLUGS[b])) or (theme and ('/' .. theme)) or ''
   local deck = normalizeDeck({
     id = 'avg/' .. file.slug .. '/' .. key,
     name = 'EDHREC average: ' .. l.label,
@@ -2814,6 +2827,7 @@ function checkOnlineData()
       log('[DeckPicker] online data check: unreadable version.json')
       return
     end
+    if type(info.chart) == 'string' and info.chart:match('^https://') then drawBracketChart(info.chart) end
     if info.version == dataVersion then return end
     log('[DeckPicker] online data ' .. info.version .. ' differs from built-in ' .. dataVersion .. ': updating')
     local got = {}
@@ -2859,8 +2873,12 @@ end
 -- Object UI is sized in hundredths of the object's local size, stretched by its
 -- scale. The tablet's scale (14.54 x 9.64) has the chart's aspect (1.51:1), so
 -- a 100 x 100 image covers the underside exactly with no distortion.
-local function drawBracketChart()
-  self.UI.setCustomAssets({ { name = 'bracketChart', url = BRACKET_CHART_URL } })
+local chartUrl = nil
+drawBracketChart = function(url)
+  url = url or BRACKET_CHART_URL
+  if url == chartUrl then return end
+  chartUrl = url
+  self.UI.setCustomAssets({ { name = 'bracketChart', url = url } })
   self.UI.setXml([[<Image image="bracketChart" width="100" height="100" position="0 0 52" rotation="0 180 180" raycastTarget="false"/>]])
 end
 

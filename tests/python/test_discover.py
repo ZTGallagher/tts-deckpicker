@@ -146,23 +146,37 @@ class BracketFlags(unittest.TestCase):
         self.assertTrue(dv.bracket_flags(self.c(size=100, commanders=whtz))[0])
 
     def test_game_changers(self):
-        self.assertTrue(dv.bracket_flags(self.c(bracket=1, game_changers=["Rhystic Study"]))[0])
-        self.assertTrue(dv.bracket_flags(self.c(bracket=2, game_changers=["Rhystic Study"]))[0])
-        self.assertEqual(dv.bracket_flags(self.c(bracket=3, game_changers=["a", "b", "c"]))[0], [])
-        self.assertTrue(dv.bracket_flags(self.c(bracket=3, game_changers=["a", "b", "c", "d"]))[0])
-        self.assertEqual(dv.bracket_flags(self.c(bracket=4, game_changers=list("abcdefg")))[0], [])
+        gc = ["Rhystic Study", "Demonic Tutor", "Smothering Tithe", "Necropotence", "Force of Will",
+              "Cyclonic Rift", "Mana Drain"]
+        hard = lambda b, cards, **kw: dv.bracket_flags(self.c(bracket=b, game_changers=cards, **kw))[0]
+        self.assertTrue(hard(1, gc[:1]))
+        self.assertTrue(hard(2, gc[:1]))
+        self.assertEqual(hard(3, gc[:3]), [])
+        self.assertTrue(hard(3, gc[:4]))
+        self.assertEqual(hard(4, gc[:6]), [])
+        self.assertTrue(hard(4, gc[:7]), "bracket 4 allows 6")
+        self.assertEqual(hard(5, gc), [])
+        self.assertTrue(hard(2, ["not a game changer"]) == [], "only the official list counts")
+
+    def test_fast_mana(self):
+        hard = lambda b, cards: dv.bracket_flags(self.c(bracket=b, game_changers=cards))[0]
+        self.assertTrue(hard(3, ["Ancient Tomb"]), "no fast-mana Game Changers in bracket 3")
+        self.assertEqual(hard(4, ["Ancient Tomb", "Mox Diamond", "Chrome Mox"]), [])
+        self.assertTrue(hard(4, ["Ancient Tomb", "Mox Diamond", "Chrome Mox", "Mana Vault"]))
 
     def test_banned_is_hard_in_every_bracket(self):
         for b in range(1, 6):
             self.assertTrue(dv.bracket_flags(self.c(bracket=b, banned=["Mana Crypt"]))[0])
 
-    def test_review_notes_are_not_hard(self):
-        hard, review = dv.bracket_flags(self.c(bracket=3, two_card_combos=1, two_card_examples=["A + B"],
-                                               mass_land_denial=["Armageddon"]))
-        self.assertEqual(hard, [])
-        self.assertEqual(len(review), 2)
-        self.assertEqual(dv.bracket_flags(self.c(bracket=4, two_card_combos=1, two_card_examples=["A + B"],
-                                                tag="R", tag_name="Ruthless", min_bracket=4)), ([], []))
+    def test_combos_turns_and_land_denial(self):
+        combo = dict(two_card_combos=1, two_card_examples=["A + B"])
+        self.assertTrue(dv.bracket_flags(self.c(bracket=3, **combo))[0], "no two-card combos in bracket 3")
+        self.assertEqual(dv.bracket_flags(self.c(bracket=4, tag="R", tag_name="Ruthless", min_bracket=4, **combo)),
+                         ([], []))
+        self.assertEqual(dv.bracket_flags(self.c(bracket=2, extra_turns=["Time Warp"]))[0], [], "one is fine")
+        self.assertTrue(dv.bracket_flags(self.c(bracket=3, extra_turns=["Time Warp", "Temporal Manipulation"]))[0])
+        self.assertTrue(dv.bracket_flags(self.c(bracket=4, mass_land_denial=["Armageddon"]))[0])
+        self.assertEqual(dv.bracket_flags(self.c(bracket=5, mass_land_denial=["Armageddon"]))[0], [])
 
     def test_spellbook_tag_disagreement(self):
         _, review = dv.bracket_flags(self.c(bracket=2, tag="R", tag_name="Ruthless", min_bracket=4))

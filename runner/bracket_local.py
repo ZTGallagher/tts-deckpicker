@@ -127,6 +127,11 @@ def load_variants() -> list[dict]:
 class Estimator:
     def __init__(self):
         self.cards = load_cards()
+        # Game Changers from the official list (runner/brackets.py); Spellbook's
+        # flags follow official updates late.
+        import brackets
+        for k, c in self.cards.items():
+            c["gc"] = brackets.is_game_changer(c.get("name") or k)
         self.variants = load_variants()
         # Only card-only combos can be matched locally (see module docstring).
         self.by_card: dict[str, list[int]] = defaultdict(list)

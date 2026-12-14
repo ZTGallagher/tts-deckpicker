@@ -140,7 +140,9 @@ were deleted or edited since we took our copy. If it finds problems it opens or 
 labelled `deck-check` (GitHub emails you); a clean run closes it. Every run's report is attached as
 the `deck-check` artifact.
 
-Bans and Game Changers come from Scryfall's bulk card file, downloaded fresh each run; the rarer
+Bans come from Scryfall's bulk card file, downloaded fresh each run, and Game Changers from the
+official list in `runner/brackets.py` (update it with each Wizards announcement, then run
+`python3 runner/rebracket.py --write`); the rarer
 bracket flags (extra turns, mass land denial) come from Commander Spellbook, whose data takes ~40
 minutes to page through politely and is cached for the month. Each week re-checks a quarter of the
 Archidekt decks, one every 2 seconds (Archidekt rate-limits GitHub's shared addresses far sooner
