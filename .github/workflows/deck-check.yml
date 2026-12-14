@@ -32,9 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -46,7 +46,7 @@ jobs:
         run: echo "stamp=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
       - name: Spellbook data (cached for the month)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .cache/bulk/cards_index.json
@@ -65,7 +65,7 @@ jobs:
 
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deck-check
           path: reports/deck-check.*
