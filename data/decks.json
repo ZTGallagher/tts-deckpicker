@@ -14991,12 +14991,7 @@
    "fast",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "mass land denial: Back to Basics, Winter Moon",
-   "7 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/9670463",
@@ -60306,11 +60301,7 @@
    "spicy",
    "durdly"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "4 Game Changers (bracket 3 allows 3)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5227997",
@@ -61212,11 +61203,7 @@
   "vibes": [
    "spicy"
   ],
-  "status": "needs_review",
-  "bracket_declared": 4,
-  "bracket_rules": [
-   "15 Game Changers (bracket 4 allows 6)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/5258986",
@@ -134611,11 +134598,7 @@
    "spicy",
    "mean"
   ],
-  "status": "needs_review",
-  "bracket_declared": 3,
-  "bracket_rules": [
-   "4 Game Changers (bracket 3 allows 3)"
-  ]
+  "status": "needs_review"
  },
  {
   "id": "archidekt/780909",
